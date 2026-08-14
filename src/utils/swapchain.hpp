@@ -54,6 +54,13 @@ static bool IsBackBuffer(reshade::api::resource resource) {
   return is_swap_chain;
 }
 
+static reshade::api::resource GetInitialBackBuffer(
+    reshade::api::swapchain* swapchain) {
+  // The init event runs before the first acquire. A reused Vulkan swapchain
+  // wrapper can still contain the previous swapchain's current image index.
+  return swapchain->get_back_buffer(0u);
+}
+
 static CommandListData* GetCurrentState(reshade::api::command_list* cmd_list) {
   return renodx::utils::data::Get<CommandListData>(cmd_list);
 }
@@ -592,7 +599,7 @@ static void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {
   if (data == nullptr) return;
   const std::unique_lock lock(data->mutex);
 
-  data->back_buffer_desc = device->get_resource_desc(swapchain->get_current_back_buffer());
+  data->back_buffer_desc = device->get_resource_desc(GetInitialBackBuffer(swapchain));
 }
 
 static void OnDestroySwapchain(reshade::api::swapchain* swapchain, bool resize) {

@@ -972,7 +972,8 @@ static void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {
   if (data == nullptr) return;
   const std::unique_lock lock(data->mutex);
   data->resource_upgrade_finished.store(true, std::memory_order_release);
-  data->back_buffer_desc = device->get_resource_desc(swapchain->get_current_back_buffer());
+  data->back_buffer_desc = device->get_resource_desc(
+      renodx::utils::swapchain::GetInitialBackBuffer(swapchain));
 #ifdef DEBUG_LEVEL_0
   reshade::log::message(reshade::log::level::debug, "utils::resource::upgrade::OnInitSwapchain(reset resource upgrade)");
 #endif

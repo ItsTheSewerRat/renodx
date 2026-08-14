@@ -842,7 +842,8 @@ static void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {
     return;
   }
 
-  auto primary_swapchain_resource_desc = device->get_resource_desc(swapchain->get_current_back_buffer());
+  auto primary_swapchain_resource_desc = device->get_resource_desc(
+      utils::swapchain::GetInitialBackBuffer(swapchain));
 
   {
     const std::unique_lock lock(data->mutex);
