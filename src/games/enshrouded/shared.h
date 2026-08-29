@@ -70,6 +70,7 @@ PushData gPush;
 #define RENODX_SWAP_CHAIN_SCALING_NITS       RENODX_DIFFUSE_WHITE_NITS
 #define RENODX_SWAP_CHAIN_OUTPUT_DITHER_BITS 10.0f
 
+#define RENODX_RENO_DRT_TONE_MAP_METHOD      renodx::tonemap::renodrt::config::tone_map_method::NEUTWO
 #include "../../shaders/renodx.hlsl"
 
 #endif
