@@ -18,12 +18,13 @@ struct ShaderInjectData {
   float tone_map_flare;
 
   float swap_chain_output_preset;
+  float eye_adaptation_strength;
 };
 
 #ifdef __cplusplus
 #include <cstddef>
 
-static_assert(sizeof(ShaderInjectData) == 52);
+static_assert(sizeof(ShaderInjectData) == 56);
 static_assert(alignof(ShaderInjectData) == 4);
 static_assert(offsetof(ShaderInjectData, peak_white_nits) == 0);
 static_assert(offsetof(ShaderInjectData, diffuse_white_nits) == 4);
@@ -38,6 +39,7 @@ static_assert(offsetof(ShaderInjectData, tone_map_highlight_saturation) == 36);
 static_assert(offsetof(ShaderInjectData, tone_map_blowout) == 40);
 static_assert(offsetof(ShaderInjectData, tone_map_flare) == 44);
 static_assert(offsetof(ShaderInjectData, swap_chain_output_preset) == 48);
+static_assert(offsetof(ShaderInjectData, eye_adaptation_strength) == 52);
 #endif
 
 #ifndef __cplusplus
@@ -63,6 +65,7 @@ PushData gPush;
 #define RENODX_TONE_MAP_BLOWOUT              shader_injection.tone_map_blowout
 #define RENODX_TONE_MAP_FLARE                shader_injection.tone_map_flare
 #define RENODX_SWAP_CHAIN_OUTPUT_PRESET      shader_injection.swap_chain_output_preset
+#define CUSTOM_EYE_ADAPTATION_STRENGTH       shader_injection.eye_adaptation_strength
 
 // The game applies an sRGB OETF before writing its UNORM backbuffer. The float
 // proxy preserves that signal, so the proxy pass must decode it before PQ output.

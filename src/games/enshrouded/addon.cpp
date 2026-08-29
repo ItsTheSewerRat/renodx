@@ -22,6 +22,7 @@
 namespace {
 
 renodx::mods::shader::CustomShaders custom_shaders = {
+    CustomShaderEntry(0xC979715F),
     CustomShaderEntry(0xCC58F899),
     CustomSwapchainShader(0x73D56D6F),
     CustomSwapchainShader(0xAF3083DD),
@@ -57,6 +58,16 @@ renodx::utils::settings::Settings settings = [] {
       default_settings,
       {
           new renodx::utils::settings::Setting{
+              .key = "EyeAdaptationStrength",
+              .binding = &shader_injection.eye_adaptation_strength,
+              .default_value = 100.0f,
+              .label = "Eye Adaptation Strength",
+              .section = "Tone Mapping",
+              .tooltip = "Controls Enshrouded's local exposure correction. 0 disables the correction; 100 is vanilla.",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
               .value_type = renodx::utils::settings::SettingValueType::TEXT,
               .label = "Experimental Vulkan HDR path with independent scene and UI brightness.",
               .section = "About",
@@ -84,6 +95,7 @@ void OnPresetOff() {
       {"ColorGradeHighlightSaturation", 50.0f},
       {"ColorGradeBlowout", 0.0f},
       {"ColorGradeFlare", 0.0f},
+      {"EyeAdaptationStrength", 100.0f},
   });
 }
 
@@ -103,6 +115,7 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
         shader_injection.graphics_white_nits = 203.0f;
         shader_injection.swap_chain_output_preset = 1.0f;
 
+        shader_injection.eye_adaptation_strength = 1.0f;
         renodx::mods::shader::force_pipeline_cloning = true;
         renodx::mods::shader::allow_multiple_push_constants = true;
 
