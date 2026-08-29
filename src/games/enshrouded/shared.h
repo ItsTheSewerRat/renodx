@@ -20,12 +20,13 @@ struct ShaderInjectData {
   float eye_adaptation_strength;
   float gamma_correction;
   float swap_chain_gamma_correction;
+  float output_encoding;
 };
 
 #ifdef __cplusplus
 #include <cstddef>
 
-static_assert(sizeof(ShaderInjectData) == 60);
+static_assert(sizeof(ShaderInjectData) == 64);
 static_assert(alignof(ShaderInjectData) == 4);
 static_assert(offsetof(ShaderInjectData, peak_white_nits) == 0);
 static_assert(offsetof(ShaderInjectData, diffuse_white_nits) == 4);
@@ -42,6 +43,7 @@ static_assert(offsetof(ShaderInjectData, tone_map_flare) == 44);
 static_assert(offsetof(ShaderInjectData, eye_adaptation_strength) == 48);
 static_assert(offsetof(ShaderInjectData, gamma_correction) == 52);
 static_assert(offsetof(ShaderInjectData, swap_chain_gamma_correction) == 56);
+static_assert(offsetof(ShaderInjectData, output_encoding) == 60);
 #endif
 
 #ifndef __cplusplus
@@ -69,6 +71,7 @@ PushData gPush;
 #define CUSTOM_EYE_ADAPTATION_STRENGTH       shader_injection.eye_adaptation_strength
 #define RENODX_GAMMA_CORRECTION              shader_injection.gamma_correction
 #define RENODX_SWAP_CHAIN_GAMMA_CORRECTION   shader_injection.swap_chain_gamma_correction
+#define RENODX_OUTPUT_ENCODING               shader_injection.output_encoding
 
 #define RENODX_RENO_DRT_TONE_MAP_METHOD      renodx::tonemap::renodrt::config::tone_map_method::NEUTWO
 

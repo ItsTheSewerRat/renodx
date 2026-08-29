@@ -408,7 +408,12 @@ void comp_main()
             precise float3 _173 = _172 + 0.3860360085964202880859375f.xxx;
             precise float3 _174 = _173 * _4_m10;
             precise float3 _175 = _4_m9 + _174;
-            _533 = clamp(_8.SampleLevel(_11, _175, 0.0f).xyz, 0.0f.xxx, 1.0f.xxx);
+            float3 _lut_graded = _8.SampleLevel(_11, _175, 0.0f).xyz;
+            bool _use_extended_lut_range =
+                RENODX_TONE_MAP_TYPE != 0.0f && RENODX_OUTPUT_ENCODING >= 4.0f;
+            _533 = _use_extended_lut_range
+                ? max(_lut_graded, 0.0f.xxx)
+                : clamp(_lut_graded, 0.0f.xxx, 1.0f.xxx);
         }
         else
         {

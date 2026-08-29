@@ -75,6 +75,7 @@ reshade::api::color_space GetSwapChainColorSpace(float encoding_value) {
 
 void SetActiveSwapChainEncoding(float encoding_value) {
   active_swap_chain_encoding = encoding_value;
+  shader_injection.output_encoding = encoding_value;
   SyncSwapChainInjection();
 }
 
