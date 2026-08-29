@@ -57,7 +57,9 @@ void SyncSwapChainInjection() {
       .diffuse_white_nits = shader_injection.diffuse_white_nits,
       // Enshrouded applies an sRGB OETF before the swapchain proxy input.
       .swap_chain_decoding = 1.0f,
-      .swap_chain_gamma_correction = 0.0f,
+      .swap_chain_gamma_correction = shader_injection.tone_map_type != 0.0f
+          ? shader_injection.swap_chain_gamma_correction
+          : 0.0f,
       .swap_chain_custom_color_space = swap_chain_custom_color_space,
       .swap_chain_clamp_color_space = -1.0f,
       .swap_chain_encoding = active_swap_chain_encoding,
@@ -191,6 +193,28 @@ renodx::utils::settings::Settings settings = [] {
       default_settings,
       {
           new renodx::utils::settings::Setting{
+              .key = "SceneGammaCorrection",
+              .binding = &shader_injection.gamma_correction,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 0.0f,
+              .label = "Scene EOTF",
+              .section = "Tone Mapping",
+              .tooltip = "Emulates a display EOTF on the HDR scene before UI composition.",
+              .labels = {"Off", "2.2", "2.4"},
+              .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "UIGammaCorrection",
+              .binding = &shader_injection.swap_chain_gamma_correction,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 0.0f,
+              .label = "UI EOTF",
+              .section = "Tone Mapping",
+              .tooltip = "Emulates a display EOTF for UI and HUD elements without applying it twice to the scene.",
+              .labels = {"Off", "2.2", "2.4"},
+              .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
+          },
+          new renodx::utils::settings::Setting{
               .key = "EyeAdaptationStrength",
               .binding = &shader_injection.eye_adaptation_strength,
               .default_value = 100.0f,
@@ -253,6 +277,8 @@ void OnPresetOff() {
       {"ColorGradeHighlightSaturation", 50.0f},
       {"ColorGradeBlowout", 0.0f},
       {"ColorGradeFlare", 0.0f},
+      {"SceneGammaCorrection", 0.0f},
+      {"UIGammaCorrection", 0.0f},
       {"EyeAdaptationStrength", 100.0f},
   });
 }

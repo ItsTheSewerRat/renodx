@@ -417,6 +417,7 @@ void comp_main()
         if (RENODX_TONE_MAP_TYPE != 0.0f)
         {
             _533 = HDRGRADE(_410, _533, _514);
+            _533 = PrepareSceneForUIComposite(_533);
         }
         float _541 = _392.w;
         float3 _42;
