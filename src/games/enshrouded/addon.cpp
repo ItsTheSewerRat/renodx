@@ -39,6 +39,15 @@ renodx::utils::settings::Settings settings = [] {
       {"ColorGradeFlare", &shader_injection.tone_map_flare},
   });
 
+  for (auto* setting : default_settings) {
+    if (setting->key == "ColorGradeContrast") {
+      setting->parse = [](float value) {
+        return value <= 50.0f ? 0.8f + (value * 0.004f) : value * 0.02f;
+      };
+      break;
+    }
+  }
+
   return renodx::templates::settings::JoinSettings({
       default_settings,
       {
