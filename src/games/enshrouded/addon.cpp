@@ -21,7 +21,11 @@
 
 namespace {
 
-renodx::mods::shader::CustomShaders custom_shaders = {__ALL_CUSTOM_SHADERS};
+renodx::mods::shader::CustomShaders custom_shaders = {
+    CustomShaderEntry(0xCC58F899),
+    CustomSwapchainShader(0x73D56D6F),
+    CustomSwapchainShader(0xAF3083DD),
+};
 ShaderInjectData shader_injection = {};
 
 renodx::utils::settings::Settings settings = [] {

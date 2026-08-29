@@ -24,6 +24,7 @@ float4 main(float4 position : SV_Position,
     texture_color /= 4.0f;
   }
 
+  vertex_color.rgb *= vertex_color.a;
   float4 output_color = saturate(texture_color) * vertex_color;
   output_color.rgb = ScaleUIPremultiplied(output_color.rgb, output_color.a);
 
