@@ -17,14 +17,13 @@ struct ShaderInjectData {
   float tone_map_blowout;
   float tone_map_flare;
 
-  float swap_chain_output_preset;
   float eye_adaptation_strength;
 };
 
 #ifdef __cplusplus
 #include <cstddef>
 
-static_assert(sizeof(ShaderInjectData) == 56);
+static_assert(sizeof(ShaderInjectData) == 52);
 static_assert(alignof(ShaderInjectData) == 4);
 static_assert(offsetof(ShaderInjectData, peak_white_nits) == 0);
 static_assert(offsetof(ShaderInjectData, diffuse_white_nits) == 4);
@@ -38,8 +37,7 @@ static_assert(offsetof(ShaderInjectData, tone_map_saturation) == 32);
 static_assert(offsetof(ShaderInjectData, tone_map_highlight_saturation) == 36);
 static_assert(offsetof(ShaderInjectData, tone_map_blowout) == 40);
 static_assert(offsetof(ShaderInjectData, tone_map_flare) == 44);
-static_assert(offsetof(ShaderInjectData, swap_chain_output_preset) == 48);
-static_assert(offsetof(ShaderInjectData, eye_adaptation_strength) == 52);
+static_assert(offsetof(ShaderInjectData, eye_adaptation_strength) == 48);
 #endif
 
 #ifndef __cplusplus
@@ -64,16 +62,10 @@ PushData gPush;
 #define RENODX_TONE_MAP_HIGHLIGHT_SATURATION shader_injection.tone_map_highlight_saturation
 #define RENODX_TONE_MAP_BLOWOUT              shader_injection.tone_map_blowout
 #define RENODX_TONE_MAP_FLARE                shader_injection.tone_map_flare
-#define RENODX_SWAP_CHAIN_OUTPUT_PRESET      shader_injection.swap_chain_output_preset
 #define CUSTOM_EYE_ADAPTATION_STRENGTH       shader_injection.eye_adaptation_strength
 
-// The game applies an sRGB OETF before writing its UNORM backbuffer. The float
-// proxy preserves that signal, so the proxy pass must decode it before PQ output.
-#define RENODX_SWAP_CHAIN_DECODING           ENCODING_SRGB
-#define RENODX_SWAP_CHAIN_SCALING_NITS       RENODX_DIFFUSE_WHITE_NITS
-#define RENODX_SWAP_CHAIN_OUTPUT_DITHER_BITS 10.0f
-
 #define RENODX_RENO_DRT_TONE_MAP_METHOD      renodx::tonemap::renodrt::config::tone_map_method::NEUTWO
+
 #include "../../shaders/renodx.hlsl"
 
 #endif
