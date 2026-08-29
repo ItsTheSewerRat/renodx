@@ -29,6 +29,7 @@ renodx::utils::settings::Settings settings = [] {
       {"ToneMapType", &shader_injection.tone_map_type},
       {"ToneMapPeakNits", &shader_injection.peak_white_nits},
       {"ToneMapGameNits", &shader_injection.diffuse_white_nits},
+      {"ToneMapUINits", &shader_injection.graphics_white_nits},
       {"ColorGradeExposure", &shader_injection.tone_map_exposure},
       {"ColorGradeHighlights", &shader_injection.tone_map_highlights},
       {"ColorGradeShadows", &shader_injection.tone_map_shadows},
@@ -53,7 +54,7 @@ renodx::utils::settings::Settings settings = [] {
       {
           new renodx::utils::settings::Setting{
               .value_type = renodx::utils::settings::SettingValueType::TEXT,
-              .label = "Experimental Vulkan HDR path. UI separation is not yet exposed.",
+              .label = "Experimental Vulkan HDR path with independent scene and UI brightness.",
               .section = "About",
           },
           new renodx::utils::settings::Setting{
@@ -70,6 +71,7 @@ void OnPresetOff() {
       {"ToneMapType", 0.0f},
       {"ToneMapPeakNits", 1000.0f},
       {"ToneMapGameNits", 203.0f},
+      {"ToneMapUINits", 203.0f},
       {"ColorGradeExposure", 1.0f},
       {"ColorGradeHighlights", 50.0f},
       {"ColorGradeShadows", 50.0f},
