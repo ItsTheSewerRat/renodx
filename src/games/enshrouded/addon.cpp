@@ -553,8 +553,15 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
       reshade::unregister_event<reshade::addon_event::init_swapchain>(
           OnInitSwapChainOutput);
       reshade::unregister_event<reshade::addon_event::present>(OnPresent);
+
+      renodx::mods::shader::Use(fdw_reason, custom_shaders, &shader_injection);
+      renodx::mods::swapchain::Use(fdw_reason, &swap_chain_injection);
+      renodx::utils::swapchain::Use(fdw_reason);
+      renodx::utils::settings::Use(fdw_reason, &settings, &OnPresetOff);
+
       reshade::unregister_addon(h_module);
-      break;
+      initialized = false;
+      return TRUE;
   }
 
   renodx::utils::settings::Use(fdw_reason, &settings, &OnPresetOff);
