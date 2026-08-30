@@ -182,7 +182,10 @@ renodx::utils::settings::Settings settings = [] {
   });
 
   for (auto* setting : default_settings) {
-    if (setting->key == "ColorGradeContrast") {
+    if (setting->key == "ToneMapPeakNits") {
+      setting->default_value = 1000.0f;
+      setting->can_reset = true;
+    } else if (setting->key == "ColorGradeContrast") {
       setting->parse = [](float value) {
         return value <= 50.0f ? 0.8f + (value * 0.004f) : value * 0.02f;
       };
