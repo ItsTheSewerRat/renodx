@@ -24,6 +24,7 @@ namespace {
 renodx::mods::shader::CustomShaders custom_shaders = {
     CustomShaderEntry(0xC979715F),
     CustomShaderEntry(0xCC58F899),
+    CustomShaderEntry(0xBBC613D6),
     CustomSwapchainShader(0x73D56D6F),
     CustomSwapchainShader(0xAF3083DD),
 };
@@ -255,6 +256,87 @@ renodx::utils::settings::Settings settings = [] {
               .max = 100.0f,
               .parse = [](float value) { return value * 0.01f; },
           },
+          new renodx::utils::settings::Setting{
+              .key = "AtmosphericFogStrength",
+              .binding = &shader_injection.atmospheric_fog_strength,
+              .default_value = 100.0f,
+              .label = "Atmospheric Fog Strength",
+              .section = "Tone Mapping",
+              .tooltip = "Diagnostic control for Enshrouded's full-frame distance-fog contribution. 100 is vanilla; 0 bypasses it.",
+              .max = 100.0f,
+              .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "PostTextureBlendStrength",
+              .binding = &shader_injection.post_texture_blend_strength,
+              .default_value = 100.0f,
+              .label = "Post Texture Blend",
+              .section = "Diagnostics",
+              .tooltip = "Controls the late full-frame texture blend before the game's filmic and LUT stages. 100 is vanilla; 0 removes the sampled texture contribution.",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "NativeFilmicStrength",
+              .binding = &shader_injection.native_filmic_strength,
+              .default_value = 100.0f,
+              .label = "Native Filmic Processing",
+              .section = "Diagnostics",
+              .tooltip = "Blends the game's native filmic block with its high-range input. 100 is vanilla; 0 bypasses that block for source testing.",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "GameLUTStrength",
+              .binding = &shader_injection.game_lut_strength,
+              .default_value = 100.0f,
+              .label = "Game LUT",
+              .section = "Diagnostics",
+              .tooltip = "Controls the game's native 3D color-grade LUT. 100 is vanilla; 0 uses the ungraded native filmic result.",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "UICompositeStrength",
+              .binding = &shader_injection.ui_composite_strength,
+              .default_value = 100.0f,
+              .label = "UI Composite",
+              .section = "Diagnostics",
+              .tooltip = "Controls the UI texture composited into the final scene pass. 100 is vanilla; 0 removes this UI contribution.",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "ScreenOverlayStrength",
+              .binding = &shader_injection.screen_overlay_strength,
+              .default_value = 100.0f,
+              .label = "Screen Overlay",
+              .section = "Diagnostics",
+              .tooltip = "Controls the mirrored screen-space overlay sampled near the end of the scene pass. 100 is vanilla; 0 removes it.",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "ColorOverlayStrength",
+              .binding = &shader_injection.color_overlay_strength,
+              .default_value = 100.0f,
+              .label = "Color Overlay",
+              .section = "Diagnostics",
+              .tooltip = "Controls the late uniform color offset. 100 is vanilla; 0 removes it.",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "OutputDitherStrength",
+              .binding = &shader_injection.output_dither_strength,
+              .default_value = 100.0f,
+              .label = "Native Output Dither",
+              .section = "Diagnostics",
+              .tooltip = "Controls the game's native output dither when that branch is active. 100 is vanilla; 0 disables it.",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
       });
 
   default_settings.push_back(
@@ -333,6 +415,14 @@ void OnPresetOff() {
       {"SceneGammaCorrection", 0.0f},
       {"UIGammaCorrection", 0.0f},
       {"EyeAdaptationStrength", 100.0f},
+      {"AtmosphericFogStrength", 100.0f},
+      {"PostTextureBlendStrength", 100.0f},
+      {"NativeFilmicStrength", 100.0f},
+      {"GameLUTStrength", 100.0f},
+      {"UICompositeStrength", 100.0f},
+      {"ScreenOverlayStrength", 100.0f},
+      {"ColorOverlayStrength", 100.0f},
+      {"OutputDitherStrength", 100.0f},
   });
 }
 
@@ -351,6 +441,14 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
       if (!initialized) {
         shader_injection.graphics_white_nits = 203.0f;
         shader_injection.eye_adaptation_strength = 1.0f;
+        shader_injection.atmospheric_fog_strength = 1.0f;
+        shader_injection.post_texture_blend_strength = 1.0f;
+        shader_injection.native_filmic_strength = 1.0f;
+        shader_injection.game_lut_strength = 1.0f;
+        shader_injection.ui_composite_strength = 1.0f;
+        shader_injection.screen_overlay_strength = 1.0f;
+        shader_injection.color_overlay_strength = 1.0f;
+        shader_injection.output_dither_strength = 1.0f;
 
         renodx::mods::shader::force_pipeline_cloning = true;
         renodx::mods::shader::allow_multiple_push_constants = true;
