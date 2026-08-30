@@ -124,6 +124,56 @@ uint2 spvImageSize(RWTexture2D<float4> Tex, out uint Param)
     return ret;
 }
 
+float3 SampleScene(int2 pixel, uint2 dimensions)
+{
+    int2 clamped_pixel = clamp(pixel, int2(0, 0), int2(dimensions) - 1);
+    if (CUSTOM_CHROMATIC_ABERRATION == 0.0f)
+    {
+        return _5.Load(int3(clamped_pixel, 0)).xyz;
+    }
+
+    float2 inverse_dimensions = rcp(float2(dimensions));
+    float2 uv = (float2(clamped_pixel) + 0.5f.xx) * inverse_dimensions;
+    float2 radius = uv - 0.5f.xx;
+    float radius_length = length(radius);
+    float2 direction = radius / max(radius_length, 0.000001f);
+    float2 offset = direction * inverse_dimensions * (2.0f * CUSTOM_CHROMATIC_ABERRATION * saturate(radius_length * 2.0f));
+    float red = _5.SampleLevel(_11, uv + offset, 0.0f).x;
+    float green = _5.SampleLevel(_11, uv, 0.0f).y;
+    float blue = _5.SampleLevel(_11, uv - offset, 0.0f).z;
+    return float3(red, green, blue);
+}
+
+float3 ApplyRCAS(float3 b, float3 d, float3 e, float3 f, float3 h)
+{
+    const float normalization = 125.0f;
+    b /= normalization;
+    d /= normalization;
+    e /= normalization;
+    f /= normalization;
+    h /= normalization;
+
+    float b_luma = renodx::color::y::from::BT709(b);
+    float d_luma = renodx::color::y::from::BT709(d);
+    float e_luma = renodx::color::y::from::BT709(e);
+    float f_luma = renodx::color::y::from::BT709(f);
+    float h_luma = renodx::color::y::from::BT709(h);
+    float min_luma = renodx::math::Min(b_luma, d_luma, f_luma, h_luma);
+    float max_luma = min(renodx::math::Max(b_luma, d_luma, f_luma, h_luma), 0.99f);
+    float hit_min = min_luma * rcp(max(4.0f * max_luma, 0.000001f));
+    float hit_max = (1.0f - max_luma) * rcp(min(4.0f * min_luma - 4.0f, -0.000001f));
+    float lobe = max(-0.1875f, min(max(-hit_min, hit_max), 0.0f)) * CUSTOM_RCAS_AMOUNT;
+
+    float noise = abs(0.5f * (b_luma + d_luma + f_luma + h_luma) - (2.0f * e_luma));
+    noise = saturate(noise * rcp(max(2.0f * max(b_luma, max(d_luma, max(e_luma, max(f_luma, h_luma))))
+                                     - 2.0f * min(b_luma, min(d_luma, min(e_luma, min(f_luma, h_luma)))),
+                                 0.000001f)));
+    lobe *= 1.0f - 0.5f * noise;
+
+    float sharpened_luma = ((b_luma + d_luma + f_luma + h_luma) * lobe + e_luma) * rcp(4.0f * lobe + 1.0f);
+    return clamp(sharpened_luma * rcp(max(e_luma, 0.000001f)), 0.0f, 4.0f) * e * normalization;
+}
+
 void comp_main()
 {
     do
@@ -154,6 +204,20 @@ void comp_main()
         bool4 _391 = any(isnan(_388)).xxxx;
         float4 _392 = float4(_391.x ? 0.0f.xxxx.x : _388.x, _391.y ? 0.0f.xxxx.y : _388.y, _391.z ? 0.0f.xxxx.z : _388.z, _391.w ? 0.0f.xxxx.w : _388.w);
         float3 _393 = _392.xyz;
+        if (CUSTOM_CHROMATIC_ABERRATION != 0.0f || CUSTOM_RCAS_SHARPENING >= 1.0f)
+        {
+            int2 pixel = int2(gl_GlobalInvocationID.xy);
+            _393 = SampleScene(pixel, _366);
+            if (CUSTOM_RCAS_SHARPENING >= 1.0f && CUSTOM_RCAS_AMOUNT != 0.0f)
+            {
+                _393 = ApplyRCAS(
+                    SampleScene(pixel + int2(0, -1), _366),
+                    SampleScene(pixel + int2(-1, 0), _366),
+                    _393,
+                    SampleScene(pixel + int2(1, 0), _366),
+                    SampleScene(pixel + int2(0, 1), _366));
+            }
+        }
         float3 _410;
         [branch]
         if (_4_m2 > 0.0f)
@@ -162,7 +226,7 @@ void comp_main()
             precise float3 _40 = lerp(
                 _39,
                 _6.SampleLevel(_11, _38, 0.0f).xyz,
-                (_4_m2 * CUSTOM_BLOOM_COMPOSITE_STRENGTH).xxx) * _4_m5;
+                (_4_m2 * CUSTOM_BLOOM_COMPOSITE_STRENGTH * CUSTOM_BLOOM_STRENGTH).xxx) * _4_m5;
             _410 = _40;
         }
         else
@@ -423,6 +487,22 @@ void comp_main()
         if (RENODX_TONE_MAP_TYPE != 0.0f)
         {
             _533 = HDRGRADE(_410, _533, _514);
+        }
+        if (CUSTOM_VIGNETTE_STRENGTH != 0.0f)
+        {
+            float vignette_radius = length((_38 * 2.0f.xx) - 1.0f.xx);
+            _533 *= 1.0f - (smoothstep(0.35f, 1.35f, vignette_radius) * 0.75f * CUSTOM_VIGNETTE_STRENGTH);
+        }
+        if (CUSTOM_GRAIN_STRENGTH != 0.0f)
+        {
+            _533 = renodx::effects::ApplyFilmGrain(
+                _533,
+                _38,
+                _4_m4,
+                CUSTOM_GRAIN_STRENGTH * 0.03f);
+        }
+        if (RENODX_TONE_MAP_TYPE != 0.0f)
+        {
             _533 = PrepareSceneForUIComposite(_533);
         }
         float _541 = _392.w;

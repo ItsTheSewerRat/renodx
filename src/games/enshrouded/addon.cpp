@@ -267,6 +267,69 @@ renodx::utils::settings::Settings settings = [] {
           },
       });
 
+  default_settings.insert(
+      default_settings.end(),
+      {
+          new renodx::utils::settings::Setting{
+              .key = "FxRCASSharpening",
+              .binding = &shader_injection.fx_rcas_sharpening,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 0.0f,
+              .label = "FSR RCAS Sharpening",
+              .section = "Effects",
+              .tooltip = "Enables Robust Contrast Adaptive Sharpening for the scene.",
+              .labels = {"Off", "On"},
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxRCASAmount",
+              .binding = &shader_injection.fx_rcas_amount,
+              .default_value = 50.0f,
+              .label = "RCAS Sharpening Amount",
+              .section = "Effects",
+              .tooltip = "Adjusts RCAS sharpening strength.",
+              .max = 100.0f,
+              .is_enabled = []() { return shader_injection.fx_rcas_sharpening >= 1.0f; },
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxGrainStrength",
+              .binding = &shader_injection.fx_grain_strength,
+              .default_value = 0.0f,
+              .label = "Perceptual Grain Strength",
+              .section = "Effects",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxVignetteStrength",
+              .binding = &shader_injection.fx_vignette_strength,
+              .default_value = 0.0f,
+              .label = "Vignette Strength",
+              .section = "Effects",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxChromaticAberration",
+              .binding = &shader_injection.fx_chromatic_aberration,
+              .default_value = 0.0f,
+              .label = "Chromatic Aberration",
+              .section = "Effects",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxBloomStrength",
+              .binding = &shader_injection.fx_bloom_strength,
+              .default_value = 50.0f,
+              .label = "Bloom Strength",
+              .section = "Effects",
+              .tooltip = "Adjusts bloom intensity from off through twice the native strength.",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.02f; },
+          },
+      });
+
   default_settings.push_back(
       new renodx::utils::settings::Setting{
           .key = "ColorGradeScene",
@@ -344,6 +407,12 @@ void OnPresetOff() {
       {"UIGammaCorrection", 0.0f},
       {"EyeAdaptationStrength", 100.0f},
       {"BloomCompositeStrength", 100.0f},
+      {"FxRCASSharpening", 0.0f},
+      {"FxRCASAmount", 50.0f},
+      {"FxGrainStrength", 0.0f},
+      {"FxVignetteStrength", 0.0f},
+      {"FxChromaticAberration", 0.0f},
+      {"FxBloomStrength", 50.0f},
   });
 }
 
@@ -363,6 +432,8 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
         shader_injection.graphics_white_nits = 203.0f;
         shader_injection.eye_adaptation_strength = 1.0f;
         shader_injection.bloom_composite_strength = 1.0f;
+        shader_injection.fx_rcas_amount = 0.5f;
+        shader_injection.fx_bloom_strength = 1.0f;
 
         renodx::mods::shader::force_pipeline_cloning = true;
         renodx::mods::shader::allow_multiple_push_constants = true;
