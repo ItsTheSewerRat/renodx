@@ -267,6 +267,20 @@ renodx::utils::settings::Settings settings = [] {
           },
       });
 
+  default_settings.push_back(
+      new renodx::utils::settings::Setting{
+          .key = "ColorGradeScene",
+          .binding = &shader_injection.color_grade_strength,
+          .default_value = 100.0f,
+          .label = "Scene Grading",
+          .section = "Color Grading",
+          .tooltip = "Controls the strength of the game's scene color grading.",
+          .max = 100.0f,
+          .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
+          .parse = [](float value) { return value * 0.01f; },
+          .is_visible = []() { return renodx::templates::settings::current_settings_mode >= 1.0f; },
+      });
+
   default_settings.insert(
       default_settings.end(),
       {
@@ -328,20 +342,6 @@ renodx::utils::settings::Settings settings = [] {
               .max = 100.0f,
               .parse = [](float value) { return value * 0.02f; },
           },
-      });
-
-  default_settings.push_back(
-      new renodx::utils::settings::Setting{
-          .key = "ColorGradeScene",
-          .binding = &shader_injection.color_grade_strength,
-          .default_value = 100.0f,
-          .label = "Scene Grading",
-          .section = "Color Grading",
-          .tooltip = "Controls the strength of the game's scene color grading.",
-          .max = 100.0f,
-          .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
-          .parse = [](float value) { return value * 0.01f; },
-          .is_visible = []() { return renodx::templates::settings::current_settings_mode >= 1.0f; },
       });
 
   return renodx::templates::settings::JoinSettings({
