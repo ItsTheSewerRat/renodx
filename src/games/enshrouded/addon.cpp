@@ -190,8 +190,14 @@ renodx::utils::settings::Settings settings = [] {
     }
   }
 
-  return renodx::templates::settings::JoinSettings({
-      default_settings,
+  auto color_grading_start = default_settings.begin();
+  while (color_grading_start != default_settings.end()
+         && (*color_grading_start)->section != "Color Grading") {
+    ++color_grading_start;
+  }
+
+  default_settings.insert(
+      color_grading_start,
       {
           new renodx::utils::settings::Setting{
               .key = "SceneGammaCorrection",
@@ -201,7 +207,7 @@ renodx::utils::settings::Settings settings = [] {
               .label = "Scene EOTF",
               .section = "Tone Mapping",
               .tooltip = "Emulates a display EOTF on the HDR scene before UI composition.",
-              .labels = {"Off", "2.2", "2.4"},
+              .labels = {"Off", "2.2", "BT.1886"},
               .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
           },
           new renodx::utils::settings::Setting{
@@ -216,6 +222,30 @@ renodx::utils::settings::Settings settings = [] {
               .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
           },
           new renodx::utils::settings::Setting{
+              .key = "ToneMapHueShift",
+              .binding = &shader_injection.tone_map_hue_shift,
+              .default_value = 0.0f,
+              .label = "Hue Shift",
+              .section = "Tone Mapping",
+              .tooltip = "Emulates hue shifts caused by per-channel SDR tone mapping.",
+              .max = 100.0f,
+              .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
+              .parse = [](float value) { return value * 0.01f; },
+              .is_visible = []() { return renodx::templates::settings::current_settings_mode >= 1.0f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "ToneMapPerChannelBlowout",
+              .binding = &shader_injection.per_channel_blowout_restoration,
+              .default_value = 0.0f,
+              .label = "Per Channel Blowout",
+              .section = "Tone Mapping",
+              .tooltip = "Restores color lost by the game's per-channel SDR grading.",
+              .max = 100.0f,
+              .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
+              .parse = [](float value) { return value * 0.01f; },
+              .is_visible = []() { return renodx::templates::settings::current_settings_mode >= 1.0f; },
+          },
+          new renodx::utils::settings::Setting{
               .key = "EyeAdaptationStrength",
               .binding = &shader_injection.eye_adaptation_strength,
               .default_value = 100.0f,
@@ -225,6 +255,25 @@ renodx::utils::settings::Settings settings = [] {
               .max = 100.0f,
               .parse = [](float value) { return value * 0.01f; },
           },
+      });
+
+  default_settings.push_back(
+      new renodx::utils::settings::Setting{
+          .key = "ColorGradeScene",
+          .binding = &shader_injection.color_grade_strength,
+          .default_value = 100.0f,
+          .label = "Scene Grading",
+          .section = "Color Grading",
+          .tooltip = "Controls the strength of the game's scene color grading.",
+          .max = 100.0f,
+          .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
+          .parse = [](float value) { return value * 0.01f; },
+          .is_visible = []() { return renodx::templates::settings::current_settings_mode >= 1.0f; },
+      });
+
+  return renodx::templates::settings::JoinSettings({
+      default_settings,
+      {
           new renodx::utils::settings::Setting{
               .key = "SwapChainEncoding",
               .binding = &requested_swap_chain_encoding,
@@ -278,6 +327,9 @@ void OnPresetOff() {
       {"ColorGradeHighlightSaturation", 50.0f},
       {"ColorGradeBlowout", 0.0f},
       {"ColorGradeFlare", 0.0f},
+      {"ColorGradeScene", 100.0f},
+      {"ToneMapHueShift", 0.0f},
+      {"ToneMapPerChannelBlowout", 0.0f},
       {"SceneGammaCorrection", 0.0f},
       {"UIGammaCorrection", 0.0f},
       {"EyeAdaptationStrength", 100.0f},

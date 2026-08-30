@@ -21,12 +21,16 @@ struct ShaderInjectData {
   float gamma_correction;
   float swap_chain_gamma_correction;
   float output_encoding;
+
+  float color_grade_strength;
+  float tone_map_hue_shift;
+  float per_channel_blowout_restoration;
 };
 
 #ifdef __cplusplus
 #include <cstddef>
 
-static_assert(sizeof(ShaderInjectData) == 64);
+static_assert(sizeof(ShaderInjectData) == 76);
 static_assert(alignof(ShaderInjectData) == 4);
 static_assert(offsetof(ShaderInjectData, peak_white_nits) == 0);
 static_assert(offsetof(ShaderInjectData, diffuse_white_nits) == 4);
@@ -44,6 +48,9 @@ static_assert(offsetof(ShaderInjectData, eye_adaptation_strength) == 48);
 static_assert(offsetof(ShaderInjectData, gamma_correction) == 52);
 static_assert(offsetof(ShaderInjectData, swap_chain_gamma_correction) == 56);
 static_assert(offsetof(ShaderInjectData, output_encoding) == 60);
+static_assert(offsetof(ShaderInjectData, color_grade_strength) == 64);
+static_assert(offsetof(ShaderInjectData, tone_map_hue_shift) == 68);
+static_assert(offsetof(ShaderInjectData, per_channel_blowout_restoration) == 72);
 #endif
 
 #ifndef __cplusplus
@@ -72,6 +79,9 @@ PushData gPush;
 #define RENODX_GAMMA_CORRECTION              shader_injection.gamma_correction
 #define RENODX_SWAP_CHAIN_GAMMA_CORRECTION   shader_injection.swap_chain_gamma_correction
 #define RENODX_OUTPUT_ENCODING               shader_injection.output_encoding
+#define RENODX_COLOR_GRADE_STRENGTH          shader_injection.color_grade_strength
+#define RENODX_TONE_MAP_HUE_SHIFT            shader_injection.tone_map_hue_shift
+#define RENODX_PER_CHANNEL_BLOWOUT_RESTORATION shader_injection.per_channel_blowout_restoration
 
 #define RENODX_RENO_DRT_TONE_MAP_METHOD      renodx::tonemap::renodrt::config::tone_map_method::NEUTWO
 
