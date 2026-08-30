@@ -256,7 +256,7 @@ renodx::utils::settings::Settings settings = [] {
               .key = "SceneGammaCorrection",
               .binding = &shader_injection.gamma_correction,
               .value_type = renodx::utils::settings::SettingValueType::INTEGER,
-              .default_value = 0.0f,
+              .default_value = 1.0f,
               .label = "Scene EOTF",
               .section = "Tone Mapping",
               .tooltip = "Emulates a display EOTF on the HDR scene before UI composition.",
@@ -267,7 +267,7 @@ renodx::utils::settings::Settings settings = [] {
               .key = "UIGammaCorrection",
               .binding = &shader_injection.swap_chain_gamma_correction,
               .value_type = renodx::utils::settings::SettingValueType::INTEGER,
-              .default_value = 0.0f,
+              .default_value = 1.0f,
               .label = "UI EOTF",
               .section = "Tone Mapping",
               .tooltip = "Emulates a display EOTF for UI and HUD elements without applying it twice to the scene.",
@@ -297,26 +297,6 @@ renodx::utils::settings::Settings settings = [] {
               .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
               .parse = [](float value) { return value * 0.01f; },
               .is_visible = []() { return renodx::templates::settings::current_settings_mode >= 1.0f; },
-          },
-          new renodx::utils::settings::Setting{
-              .key = "EyeAdaptationStrength",
-              .binding = &shader_injection.eye_adaptation_strength,
-              .default_value = 100.0f,
-              .label = "Local Exposure Strength",
-              .section = "Tone Mapping",
-              .tooltip = "Controls Enshrouded's local exposure correction. 0 disables the correction; 100 is vanilla.",
-              .max = 100.0f,
-              .parse = [](float value) { return value * 0.01f; },
-          },
-          new renodx::utils::settings::Setting{
-              .key = "BloomCompositeStrength",
-              .binding = &shader_injection.bloom_composite_strength,
-              .default_value = 100.0f,
-              .label = "Bloom Composite Strength",
-              .section = "Tone Mapping",
-              .tooltip = "Controls the strength of the game's bloom composite. 100 is vanilla; 0 removes the bloom contribution.",
-              .max = 100.0f,
-              .parse = [](float value) { return value * 0.01f; },
           },
       });
 
@@ -389,7 +369,7 @@ renodx::utils::settings::Settings settings = [] {
               .key = "FxBloomMode",
               .binding = &shader_injection.fx_bloom_mode,
               .value_type = renodx::utils::settings::SettingValueType::INTEGER,
-              .default_value = 0.0f,
+              .default_value = 1.0f,
               .label = "Bloom Mode",
               .section = "Effects",
               .tooltip = "Selects the native full-frame composite or an additive glow extracted above Game Brightness, with additional emphasis on compact highlights.",
@@ -459,12 +439,22 @@ renodx::utils::settings::Settings settings = [] {
           },
           new renodx::utils::settings::Setting{
               .value_type = renodx::utils::settings::SettingValueType::TEXT,
-              .label = "Experimental Vulkan HDR path with independent scene and UI brightness.",
+              .label = "- Addon maintained by Rat.",
               .section = "About",
           },
           new renodx::utils::settings::Setting{
               .value_type = renodx::utils::settings::SettingValueType::TEXT,
-              .label = std::string("Build: ") + renodx::utils::date::ISO_DATE_TIME,
+              .label = "- Made for Enshrouded.",
+              .section = "About",
+          },
+          new renodx::utils::settings::Setting{
+              .value_type = renodx::utils::settings::SettingValueType::TEXT,
+              .label = "- Many thanks to ShortFuse for RenoDX.",
+              .section = "About",
+          },
+          new renodx::utils::settings::Setting{
+              .value_type = renodx::utils::settings::SettingValueType::TEXT,
+              .label = std::string("- Build: ") + renodx::utils::date::ISO_DATE_TIME,
               .section = "About",
           },
       },
@@ -490,8 +480,6 @@ void OnPresetOff() {
       {"ToneMapPerChannelBlowout", 0.0f},
       {"SceneGammaCorrection", 0.0f},
       {"UIGammaCorrection", 0.0f},
-      {"EyeAdaptationStrength", 100.0f},
-      {"BloomCompositeStrength", 100.0f},
       {"FxRCASSharpening", 0.0f},
       {"FxRCASAmount", 50.0f},
       {"FxGrainStrength", 0.0f},
@@ -518,8 +506,11 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
       if (!initialized) {
         shader_injection.graphics_white_nits = 203.0f;
         shader_injection.eye_adaptation_strength = 1.0f;
+        shader_injection.gamma_correction = 1.0f;
+        shader_injection.swap_chain_gamma_correction = 1.0f;
         shader_injection.bloom_composite_strength = 1.0f;
         shader_injection.fx_rcas_amount = 0.5f;
+        shader_injection.fx_bloom_mode = 1.0f;
         shader_injection.fx_bloom_strength = 1.0f;
         shader_injection.fx_bloom_spread = 0.35f;
         shader_injection.fx_bloom_saturation = 1.5f;
