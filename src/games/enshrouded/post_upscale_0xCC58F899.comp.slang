@@ -162,7 +162,7 @@ void comp_main()
             precise float3 _40 = lerp(
                 _39,
                 _6.SampleLevel(_11, _38, 0.0f).xyz,
-                (_4_m2 * CUSTOM_POST_TEXTURE_BLEND_STRENGTH).xxx) * _4_m5;
+                (_4_m2 * CUSTOM_BLOOM_COMPOSITE_STRENGTH).xxx) * _4_m5;
             _410 = _40;
         }
         else
@@ -395,7 +395,7 @@ void comp_main()
                     break;
                 }
             }
-            _514 = lerp(_410, _513, CUSTOM_NATIVE_FILMIC_STRENGTH.xxx);
+            _514 = _513;
         }
         else
         {
@@ -412,13 +412,9 @@ void comp_main()
             precise float3 _173 = _172 + 0.3860360085964202880859375f.xxx;
             precise float3 _174 = _173 * _4_m10;
             precise float3 _175 = _4_m9 + _174;
-            float3 _lut_graded = _8.SampleLevel(_11, _175, 0.0f).xyz;
-            bool _use_extended_lut_range =
-                RENODX_TONE_MAP_TYPE != 0.0f && RENODX_OUTPUT_ENCODING >= 4.0f;
-            float3 _lut_result = _use_extended_lut_range
-                ? max(_lut_graded, 0.0f.xxx)
-                : clamp(_lut_graded, 0.0f.xxx, 1.0f.xxx);
-            _533 = lerp(_514, _lut_result, CUSTOM_GAME_LUT_STRENGTH.xxx);
+            _533 = (RENODX_TONE_MAP_TYPE != 0.0f && RENODX_OUTPUT_ENCODING >= 4.0f)
+                ? max(_8.SampleLevel(_11, _175, 0.0f).xyz, 0.0f.xxx)
+                : clamp(_8.SampleLevel(_11, _175, 0.0f).xyz, 0.0f.xxx, 1.0f.xxx);
         }
         else
         {
@@ -448,7 +444,7 @@ void comp_main()
         if ((_4_m0 & 8u) != 0u)
         {
             float4 _549 = _7.SampleLevel(_11, _38, 0.0f);
-            float _550 = _549.w * CUSTOM_UI_COMPOSITE_STRENGTH;
+            float _550 = _549.w;
             precise float3 _43 = ScaleUIPremultiplied(_549.xyz * _550, _550);
             precise float _44 = 1.0f - _550;
             precise float3 _45 = _42 * _44;
@@ -492,7 +488,7 @@ void comp_main()
             precise float _54 = 1.0f - _53.w;
             precise float3 _55 = _554 * _54;
             precise float3 _56 = _55 + _53.xyz;
-            _582 = lerp(_554, _56, CUSTOM_SCREEN_OVERLAY_STRENGTH.xxx);
+            _582 = _56;
         }
         else
         {
@@ -502,7 +498,7 @@ void comp_main()
         if (_4_m12.w > 0.0f)
         {
             precise float3 _57 = _582 + _4_m12.xyz;
-            _591 = lerp(_582, _57, CUSTOM_COLOR_OVERLAY_STRENGTH.xxx);
+            _591 = _57;
         }
         else
         {
@@ -524,7 +520,7 @@ void comp_main()
             precise float3 _181 = dot(float2(171.0f, 231.0f), _179).xxx / float3(103.0f, 71.0f, 97.0f);
             precise float3 _182 = frac(_181) - 0.5f.xxx;
             precise float3 _183 = _182 / 255.0f.xxx;
-            precise float3 _58 = _591 + (_183 * CUSTOM_OUTPUT_DITHER_STRENGTH);
+            precise float3 _58 = _591 + _183;
             _605 = _58;
         }
         else

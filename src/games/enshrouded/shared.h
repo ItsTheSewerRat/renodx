@@ -25,22 +25,13 @@ struct ShaderInjectData {
   float color_grade_strength;
   float tone_map_hue_shift;
   float per_channel_blowout_restoration;
-  float atmospheric_fog_strength;
-
-  float post_texture_blend_strength;
-  float native_filmic_strength;
-  float game_lut_strength;
-  float ui_composite_strength;
-
-  float screen_overlay_strength;
-  float color_overlay_strength;
-  float output_dither_strength;
+  float bloom_composite_strength;
 };
 
 #ifdef __cplusplus
 #include <cstddef>
 
-static_assert(sizeof(ShaderInjectData) == 108);
+static_assert(sizeof(ShaderInjectData) == 80);
 static_assert(alignof(ShaderInjectData) == 4);
 static_assert(offsetof(ShaderInjectData, peak_white_nits) == 0);
 static_assert(offsetof(ShaderInjectData, diffuse_white_nits) == 4);
@@ -61,14 +52,7 @@ static_assert(offsetof(ShaderInjectData, output_encoding) == 60);
 static_assert(offsetof(ShaderInjectData, color_grade_strength) == 64);
 static_assert(offsetof(ShaderInjectData, tone_map_hue_shift) == 68);
 static_assert(offsetof(ShaderInjectData, per_channel_blowout_restoration) == 72);
-static_assert(offsetof(ShaderInjectData, atmospheric_fog_strength) == 76);
-static_assert(offsetof(ShaderInjectData, post_texture_blend_strength) == 80);
-static_assert(offsetof(ShaderInjectData, native_filmic_strength) == 84);
-static_assert(offsetof(ShaderInjectData, game_lut_strength) == 88);
-static_assert(offsetof(ShaderInjectData, ui_composite_strength) == 92);
-static_assert(offsetof(ShaderInjectData, screen_overlay_strength) == 96);
-static_assert(offsetof(ShaderInjectData, color_overlay_strength) == 100);
-static_assert(offsetof(ShaderInjectData, output_dither_strength) == 104);
+static_assert(offsetof(ShaderInjectData, bloom_composite_strength) == 76);
 #endif
 
 #ifndef __cplusplus
@@ -103,14 +87,7 @@ PushData gPush;
 #define RENODX_COLOR_GRADE_STRENGTH          shader_injection.color_grade_strength
 #define RENODX_TONE_MAP_HUE_SHIFT            shader_injection.tone_map_hue_shift
 #define RENODX_PER_CHANNEL_BLOWOUT_RESTORATION shader_injection.per_channel_blowout_restoration
-#define CUSTOM_ATMOSPHERIC_FOG_STRENGTH       shader_injection.atmospheric_fog_strength
-#define CUSTOM_POST_TEXTURE_BLEND_STRENGTH     shader_injection.post_texture_blend_strength
-#define CUSTOM_NATIVE_FILMIC_STRENGTH          shader_injection.native_filmic_strength
-#define CUSTOM_GAME_LUT_STRENGTH                shader_injection.game_lut_strength
-#define CUSTOM_UI_COMPOSITE_STRENGTH            shader_injection.ui_composite_strength
-#define CUSTOM_SCREEN_OVERLAY_STRENGTH          shader_injection.screen_overlay_strength
-#define CUSTOM_COLOR_OVERLAY_STRENGTH           shader_injection.color_overlay_strength
-#define CUSTOM_OUTPUT_DITHER_STRENGTH           shader_injection.output_dither_strength
+#define CUSTOM_BLOOM_COMPOSITE_STRENGTH       shader_injection.bloom_composite_strength
 
 #define RENODX_RENO_DRT_TONE_MAP_METHOD      renodx::tonemap::renodrt::config::tone_map_method::NEUTWO
 
