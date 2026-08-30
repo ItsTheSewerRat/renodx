@@ -21,13 +21,60 @@
 
 namespace {
 
+ShaderInjectData shader_injection = {};
+uint32_t bloom_base_width = 0u;
+uint32_t bloom_base_height = 0u;
+
+bool OnBloomDownsampleReplace(reshade::api::command_list* cmd_list) {
+  if (shader_injection.fx_bloom_mode < 1.0f) return true;
+  shader_injection.fx_bloom_mode = 1.0f;
+
+  auto* state = renodx::utils::swapchain::GetCurrentState(cmd_list);
+  if (state == nullptr || state->current_render_targets.empty()) return true;
+
+  auto* device = cmd_list->get_device();
+  const auto target_view = state->current_render_targets.front();
+  const auto target = device->get_resource_from_view(target_view);
+  if (target.handle == 0u) return true;
+
+  const auto desc = device->get_resource_desc(target);
+  if (desc.type == reshade::api::resource_type::unknown
+      || desc.texture.width == 0u
+      || desc.texture.height == 0u) {
+    return true;
+  }
+
+  const auto view_desc = device->get_resource_view_desc(target_view);
+  const uint32_t mip_level = std::min(view_desc.texture.first_level, 31u);
+  uint32_t target_width = std::max(desc.texture.width >> mip_level, 1u);
+  uint32_t target_height = std::max(desc.texture.height >> mip_level, 1u);
+
+  auto* command_state = renodx::utils::state::GetCurrentState(cmd_list);
+  if (command_state != nullptr && !command_state->viewports.empty()) {
+    const auto& viewport = command_state->viewports.front();
+    const float viewport_width = viewport.width < 0.0f ? -viewport.width : viewport.width;
+    const float viewport_height = viewport.height < 0.0f ? -viewport.height : viewport.height;
+    target_width = std::max(static_cast<uint32_t>(viewport_width), 1u);
+    target_height = std::max(static_cast<uint32_t>(viewport_height), 1u);
+  }
+
+  bloom_base_width = std::max(bloom_base_width, target_width);
+  bloom_base_height = std::max(bloom_base_height, target_height);
+  if (target_width * 3u >= bloom_base_width * 2u
+      && target_height * 3u >= bloom_base_height * 2u) {
+    shader_injection.fx_bloom_mode = 2.0f;
+  }
+  return true;
+}
+
 renodx::mods::shader::CustomShaders custom_shaders = {
+    CustomShaderEntry(0xAE029AD6),
+    CustomShaderEntryCallback(0xFF161498, OnBloomDownsampleReplace),
     CustomShaderEntry(0xC979715F),
     CustomShaderEntry(0xCC58F899),
     CustomSwapchainShader(0x73D56D6F),
     CustomSwapchainShader(0xAF3083DD),
 };
-ShaderInjectData shader_injection = {};
 
 // Keep the fullscreen output pass on a compact push-constant payload while
 // game shaders receive the scene/grading payload from shared.h.
@@ -113,6 +160,9 @@ void OnPresent(reshade::api::command_queue* queue,
                const reshade::api::rect*,
                uint32_t,
                const reshade::api::rect*) {
+  bloom_base_width = 0u;
+  bloom_base_height = 0u;
+
   auto* device = queue->get_device();
   const auto back_buffer = device->get_resource_desc(
       swapchain->get_current_back_buffer());
@@ -336,14 +386,46 @@ renodx::utils::settings::Settings settings = [] {
               .parse = [](float value) { return value * 0.01f; },
           },
           new renodx::utils::settings::Setting{
+              .key = "FxBloomMode",
+              .binding = &shader_injection.fx_bloom_mode,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 0.0f,
+              .label = "Bloom Mode",
+              .section = "Effects",
+              .tooltip = "Selects the native full-frame composite or an additive glow extracted above Game Brightness, with additional emphasis on compact highlights.",
+              .labels = {"Native", "Local Glow"},
+          },
+          new renodx::utils::settings::Setting{
               .key = "FxBloomStrength",
               .binding = &shader_injection.fx_bloom_strength,
               .default_value = 50.0f,
               .label = "Bloom Strength",
               .section = "Effects",
-              .tooltip = "Adjusts bloom intensity from off through twice the native strength.",
+              .tooltip = "Adjusts bloom intensity from off through twice the default strength.",
               .max = 100.0f,
               .parse = [](float value) { return value * 0.02f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxBloomSpread",
+              .binding = &shader_injection.fx_bloom_spread,
+              .default_value = 35.0f,
+              .label = "Bloom Spread",
+              .section = "Effects",
+              .tooltip = "Controls the local glow radius and wider bloom levels. Lower values keep bloom tight around its sources; higher values spread it farther.",
+              .max = 100.0f,
+              .is_enabled = []() { return shader_injection.fx_bloom_mode >= 1.0f; },
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxBloomSaturation",
+              .binding = &shader_injection.fx_bloom_saturation,
+              .default_value = 150.0f,
+              .label = "Bloom Saturation",
+              .section = "Effects",
+              .tooltip = "Restores color to the selective bloom without changing its luminance.",
+              .max = 300.0f,
+              .is_enabled = []() { return shader_injection.fx_bloom_mode >= 1.0f; },
+              .parse = [](float value) { return value * 0.01f; },
           },
       });
 
@@ -415,7 +497,9 @@ void OnPresetOff() {
       {"FxGrainStrength", 0.0f},
       {"FxVignetteStrength", 0.0f},
       {"FxChromaticAberration", 0.0f},
+      {"FxBloomMode", 0.0f},
       {"FxBloomStrength", 50.0f},
+      {"FxBloomSaturation", 150.0f},
   });
 }
 
@@ -437,6 +521,8 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
         shader_injection.bloom_composite_strength = 1.0f;
         shader_injection.fx_rcas_amount = 0.5f;
         shader_injection.fx_bloom_strength = 1.0f;
+        shader_injection.fx_bloom_spread = 0.35f;
+        shader_injection.fx_bloom_saturation = 1.5f;
 
         renodx::mods::shader::force_pipeline_cloning = true;
         renodx::mods::shader::allow_multiple_push_constants = true;

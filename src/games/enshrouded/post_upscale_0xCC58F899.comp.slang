@@ -223,10 +223,28 @@ void comp_main()
         if (_4_m2 > 0.0f)
         {
             precise float3 _39 = _393 * _4_m6;
-            precise float3 _40 = lerp(
-                _39,
-                _6.SampleLevel(_11, _38, 0.0f).xyz,
-                (_4_m2 * CUSTOM_BLOOM_COMPOSITE_STRENGTH * CUSTOM_BLOOM_STRENGTH).xxx) * _4_m5;
+            float3 bloom_texture = _6.SampleLevel(_11, _38, 0.0f).xyz;
+            float bloom_weight = _4_m2 * CUSTOM_BLOOM_COMPOSITE_STRENGTH * CUSTOM_BLOOM_STRENGTH;
+            precise float3 _40;
+            if (CUSTOM_BLOOM_MODE < 1.0f)
+            {
+                _40 = lerp(_39, bloom_texture, bloom_weight.xxx) * _4_m5;
+            }
+            else
+            {
+                float bloom_luminance = renodx::color::y::from::BT709(max(bloom_texture, 0.0f.xxx));
+                float3 bloom_chroma = max(bloom_texture, 0.0f.xxx) / max(bloom_luminance, 0.0001f);
+                bloom_chroma = max(
+                    renodx::color::grade::Saturation(bloom_chroma, CUSTOM_BLOOM_SATURATION),
+                    0.0f.xxx);
+                bloom_chroma /= max(renodx::color::y::from::BT709(bloom_chroma), 0.0001f);
+                float3 selective_bloom = bloom_chroma * bloom_luminance;
+                float native_bloom_weight = max(_4_m2, 0.0f);
+                float selective_strength = native_bloom_weight
+                    * CUSTOM_BLOOM_COMPOSITE_STRENGTH
+                    * CUSTOM_BLOOM_STRENGTH;
+                _40 = (_39 + (selective_bloom * selective_strength)) * _4_m5;
+            }
             _410 = _40;
         }
         else

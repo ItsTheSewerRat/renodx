@@ -34,12 +34,16 @@ struct ShaderInjectData {
 
   float fx_chromatic_aberration;
   float fx_bloom_strength;
+  float fx_bloom_mode;
+
+  float fx_bloom_saturation;
+  float fx_bloom_spread;
 };
 
 #ifdef __cplusplus
 #include <cstddef>
 
-static_assert(sizeof(ShaderInjectData) == 104);
+static_assert(sizeof(ShaderInjectData) == 116);
 static_assert(alignof(ShaderInjectData) == 4);
 static_assert(offsetof(ShaderInjectData, peak_white_nits) == 0);
 static_assert(offsetof(ShaderInjectData, diffuse_white_nits) == 4);
@@ -67,6 +71,9 @@ static_assert(offsetof(ShaderInjectData, fx_grain_strength) == 88);
 static_assert(offsetof(ShaderInjectData, fx_vignette_strength) == 92);
 static_assert(offsetof(ShaderInjectData, fx_chromatic_aberration) == 96);
 static_assert(offsetof(ShaderInjectData, fx_bloom_strength) == 100);
+static_assert(offsetof(ShaderInjectData, fx_bloom_mode) == 104);
+static_assert(offsetof(ShaderInjectData, fx_bloom_saturation) == 108);
+static_assert(offsetof(ShaderInjectData, fx_bloom_spread) == 112);
 #endif
 
 #ifndef __cplusplus
@@ -108,6 +115,9 @@ PushData gPush;
 #define CUSTOM_VIGNETTE_STRENGTH               shader_injection.fx_vignette_strength
 #define CUSTOM_CHROMATIC_ABERRATION             shader_injection.fx_chromatic_aberration
 #define CUSTOM_BLOOM_STRENGTH                   shader_injection.fx_bloom_strength
+#define CUSTOM_BLOOM_MODE                       shader_injection.fx_bloom_mode
+#define CUSTOM_BLOOM_SATURATION                 shader_injection.fx_bloom_saturation
+#define CUSTOM_BLOOM_SPREAD                      shader_injection.fx_bloom_spread
 
 #define RENODX_RENO_DRT_TONE_MAP_METHOD      renodx::tonemap::renodrt::config::tone_map_method::NEUTWO
 
