@@ -14,18 +14,12 @@ float3 HDRGRADE(float3 untonemapped, float3 graded_sdr, float3 neutral_sdr) {
   return renodx::draw::ToneMapPass(untonemapped_graded, config);
 }
 
-// Compensate scene color for the final UI EOTF before encoded UI composition.
+// Apply scene EOTF before UI composition; UI shaders handle UI EOTF separately.
 float3 PrepareSceneForUIComposite(float3 color) {
   if (RENODX_GAMMA_CORRECTION == renodx::draw::GAMMA_CORRECTION_GAMMA_2_2) {
     color = renodx::color::correct::GammaSafe(color, false, 2.2f);
   } else if (RENODX_GAMMA_CORRECTION == renodx::draw::GAMMA_CORRECTION_GAMMA_2_4) {
     color = renodx::color::correct::GammaSafe(color, false, 2.4f);
-  }
-
-  if (RENODX_SWAP_CHAIN_GAMMA_CORRECTION == renodx::draw::GAMMA_CORRECTION_GAMMA_2_2) {
-    color = renodx::color::correct::GammaSafe(color, true, 2.2f);
-  } else if (RENODX_SWAP_CHAIN_GAMMA_CORRECTION == renodx::draw::GAMMA_CORRECTION_GAMMA_2_4) {
-    color = renodx::color::correct::GammaSafe(color, true, 2.4f);
   }
 
   return color;

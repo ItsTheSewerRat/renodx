@@ -57,9 +57,9 @@ void SyncSwapChainInjection() {
       .diffuse_white_nits = shader_injection.diffuse_white_nits,
       // Enshrouded applies an sRGB OETF before the swapchain proxy input.
       .swap_chain_decoding = 1.0f,
-      .swap_chain_gamma_correction = shader_injection.tone_map_type != 0.0f
-          ? shader_injection.swap_chain_gamma_correction
-          : 0.0f,
+      // UI EOTF is applied to UI draws before composition. Applying it here
+      // would reshape the completed scene and break the scene black floor.
+      .swap_chain_gamma_correction = 0.0f,
       .swap_chain_custom_color_space = swap_chain_custom_color_space,
       .swap_chain_clamp_color_space = -1.0f,
       .swap_chain_encoding = active_swap_chain_encoding,

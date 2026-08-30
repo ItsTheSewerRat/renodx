@@ -28,7 +28,9 @@ float4 main(float4 position : SV_Position,
   float4 output_color = saturate(texture_color) * vertex_color;
   output_color.rgb = ScaleUIPremultiplied(output_color.rgb, output_color.a);
 
-  float random = dot(float2(171.0f, 231.0f), position.xy);
-  output_color.rgb += (frac(random.xxx / float3(103.0f, 71.0f, 97.0f)) - 0.5f) / 255.0f;
+  if (RENODX_TONE_MAP_TYPE == 0.0f) {
+    float random = dot(float2(171.0f, 231.0f), position.xy);
+    output_color.rgb += (frac(random.xxx / float3(103.0f, 71.0f, 97.0f)) - 0.5f) / 255.0f;
+  }
   return output_color;
 }

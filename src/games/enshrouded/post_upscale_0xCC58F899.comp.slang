@@ -1,4 +1,5 @@
 #include "./common.hlsl"
+#include "./ui.slang"
 
 struct _24
 {
@@ -444,7 +445,7 @@ void comp_main()
         {
             float4 _549 = _7.SampleLevel(_11, _38, 0.0f);
             float _550 = _549.w;
-            precise float3 _43 = _549.xyz * _550;
+            precise float3 _43 = ScaleUIPremultiplied(_549.xyz * _550, _550);
             precise float _44 = 1.0f - _550;
             precise float3 _45 = _42 * _44;
             precise float3 _46 = _45 + _43.xyz;
