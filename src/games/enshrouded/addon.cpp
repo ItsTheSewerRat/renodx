@@ -20,6 +20,7 @@
 #include "../../utils/swapchain.hpp"
 #include "./shader_layout.hpp"
 #include "./shared.h"
+#include "./swapchain.hpp"
 
 namespace {
 
@@ -149,6 +150,10 @@ void ApplySwapChainEncodingTarget(float encoding_value) {
 }
 
 void OnInitSwapChainOutput(reshade::api::swapchain* swapchain, bool) {
+  if (swapchain->get_device()->get_api() == reshade::api::device_api::vulkan) {
+    renodx::utils::data::Delete<enshrouded::CachedSwapchain>(swapchain);
+    renodx::utils::data::Create<enshrouded::CachedSwapchain>(swapchain, swapchain);
+  }
   if (!renodx::mods::swapchain::IsUpgraded(swapchain)) return;
 
   swap_chain_output_initialized = false;
@@ -157,6 +162,7 @@ void OnInitSwapChainOutput(reshade::api::swapchain* swapchain, bool) {
 }
 
 void OnDestroySwapChainOutput(reshade::api::swapchain* swapchain, bool) {
+  renodx::utils::data::Delete<enshrouded::CachedSwapchain>(swapchain);
   auto* device = swapchain->get_device();
   if (device->get_api() != reshade::api::device_api::vulkan) return;
   auto* data = renodx::utils::data::Get<renodx::mods::swapchain::DeviceData>(device);
@@ -181,6 +187,8 @@ void OnPresent(reshade::api::command_queue* queue,
                const reshade::api::rect*,
                uint32_t,
                const reshade::api::rect*) {
+  swapchain = renodx::utils::data::Get<enshrouded::CachedSwapchain>(swapchain);
+  if (swapchain == nullptr) return;
   bloom_base_width = 0u;
   bloom_base_height = 0u;
 
@@ -272,6 +280,17 @@ void OnPresent(reshade::api::command_queue* queue,
     swap_chain_target_sync_pending = false;
   }
   swap_chain_output_initialized = true;
+}
+
+void OnPresentOutput(reshade::api::command_queue* queue,
+                     reshade::api::swapchain* swapchain,
+                     const reshade::api::rect* source_rect,
+                     const reshade::api::rect* dest_rect,
+                     uint32_t dirty_rect_count,
+                     const reshade::api::rect* dirty_rects) {
+  if (auto* cached = renodx::utils::data::Get<enshrouded::CachedSwapchain>(swapchain)) {
+    renodx::mods::swapchain::OnPresent(queue, cached, source_rect, dest_rect, dirty_rect_count, dirty_rects);
+  }
 }
 
 renodx::utils::settings::Settings settings = [] {
@@ -648,6 +667,7 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
       reshade::unregister_event<reshade::addon_event::init_swapchain>(
           OnInitSwapChainOutput);
       reshade::unregister_event<reshade::addon_event::present>(OnPresent);
+      reshade::unregister_event<reshade::addon_event::present>(OnPresentOutput);
 
       renodx::mods::shader::Use(fdw_reason, custom_shaders, &shader_injection);
       renodx::mods::swapchain::Use(fdw_reason, &swap_chain_injection);
@@ -664,6 +684,8 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
   SyncSwapChainInjection();
   renodx::mods::swapchain::Use(fdw_reason, &swap_chain_injection);
   if (fdw_reason == DLL_PROCESS_ATTACH) {
+    reshade::unregister_event<reshade::addon_event::present>(renodx::mods::swapchain::OnPresent);
+    reshade::register_event<reshade::addon_event::present>(OnPresentOutput);
     // Register after the shared swapchain handler so IsUpgraded is populated.
     reshade::register_event<reshade::addon_event::init_swapchain>(
         OnInitSwapChainOutput);
