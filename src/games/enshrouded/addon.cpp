@@ -7,6 +7,7 @@
 #define RENODX_MODS_SWAPCHAIN_VERSION 2
 
 #include <embed/shaders.h>
+#include <atomic>
 
 #include <deps/imgui/imgui.h>
 #include <include/reshade.hpp>
@@ -17,6 +18,7 @@
 #include "../../utils/date.hpp"
 #include "../../utils/settings.hpp"
 #include "../../utils/swapchain.hpp"
+#include "./shader_layout.hpp"
 #include "./shared.h"
 
 namespace {
@@ -152,6 +154,25 @@ void OnInitSwapChainOutput(reshade::api::swapchain* swapchain, bool) {
   swap_chain_output_initialized = false;
   swap_chain_target_sync_pending = true;
   SetActiveSwapChainEncoding(requested_swap_chain_encoding);
+}
+
+void OnDestroySwapChainOutput(reshade::api::swapchain* swapchain, bool) {
+  auto* device = swapchain->get_device();
+  if (device->get_api() != reshade::api::device_api::vulkan) return;
+  auto* data = renodx::utils::data::Get<renodx::mods::swapchain::DeviceData>(device);
+  if (data == nullptr) return;
+
+  const std::unique_lock lock(data->mutex);
+  for (uint32_t index = 0; index < swapchain->get_back_buffer_count(); ++index) {
+    const auto found = data->swapchain_proxy_passes.find(swapchain->get_back_buffer(index).handle);
+    if (found == data->swapchain_proxy_passes.end()) continue;
+    // The shared resource callback frees each backbuffer's clone. Release the
+    // presentation pass's descriptors and views before that image is freed.
+    found->second->Destroy(device);
+    delete found->second;
+    data->swapchain_proxy_passes.erase(found);
+  }
+  renodx::utils::log::i("Enshrouded: presentation views released before swapchain clones.");
 }
 
 void OnPresent(reshade::api::command_queue* queue,
@@ -517,6 +538,39 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
 
         renodx::mods::shader::force_pipeline_cloning = true;
         renodx::mods::shader::allow_multiple_push_constants = true;
+        renodx::mods::shader::on_create_pipeline_layout = [](reshade::api::device* device, auto params) {
+          return device->get_api() == reshade::api::device_api::vulkan
+                 && enshrouded::IsShaderInjectionLayout(params);
+        };
+        renodx::mods::shader::on_init_pipeline_layout = [](reshade::api::device* device, auto, auto params) {
+          if (device->get_api() != reshade::api::device_api::vulkan || params.empty()) return false;
+          const auto& injection = params.back();
+          return injection.type == reshade::api::pipeline_layout_param_type::push_constants
+                 && injection.push_constants.binding == 0u
+                 && injection.push_constants.count == sizeof(ShaderInjectData) / sizeof(float)
+                 && enshrouded::IsShaderInjectionLayout(params.first(params.size() - 1u));
+        };
+        for (auto& [hash, shader] : custom_shaders) {
+          shader.on_replace = [hash,
+                               stage = (hash == 0xC979715F || hash == 0xCC58F899)
+                                           ? renodx::utils::shader::COMPUTE_INDEX
+                                           : renodx::utils::shader::PIXEL_INDEX,
+                               on_replace = std::move(shader.on_replace)](reshade::api::command_list* cmd_list) {
+            // Unsupported layouts must retain the native shader.
+            auto* state = renodx::utils::shader::GetCurrentState(cmd_list);
+            if (state == nullptr) return false;
+            const auto* pipeline = state->stage_states[stage].pipeline_details;
+            if (pipeline == nullptr || pipeline->injection_layout.handle == 0u || pipeline->injection_index == -1) {
+              static std::atomic_flag reported = {};
+              if (!reported.test_and_set(std::memory_order_relaxed)) {
+                renodx::utils::log::e("Enshrouded: native shader retained because its injection layout was not recognized; shader ",
+                                      renodx::utils::log::AsHex(hash));
+              }
+              return false;
+            }
+            return on_replace == nullptr || on_replace(cmd_list);
+          };
+        }
 
         float encoding_value = 4.0f;
         reshade::get_config_value(
@@ -544,12 +598,15 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
         };
 
         reshade::register_event<reshade::addon_event::present>(OnPresent);
+        // Register before the shared resource utility's destroy_swapchain hook.
+        reshade::register_event<reshade::addon_event::destroy_swapchain>(OnDestroySwapChainOutput);
 
         initialized = true;
       }
       break;
 
     case DLL_PROCESS_DETACH:
+      reshade::unregister_event<reshade::addon_event::destroy_swapchain>(OnDestroySwapChainOutput);
       reshade::unregister_event<reshade::addon_event::init_swapchain>(
           OnInitSwapChainOutput);
       reshade::unregister_event<reshade::addon_event::present>(OnPresent);
