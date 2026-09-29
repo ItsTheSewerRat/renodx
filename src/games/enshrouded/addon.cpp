@@ -185,6 +185,44 @@ void OnPresent(reshade::api::command_queue* queue,
   bloom_base_height = 0u;
 
   auto* device = queue->get_device();
+  // Temporary allocation diagnostics for the intermittent image-view exhaustion.
+  static ULONGLONG next_allocation_report = 0;
+  if (GetTickCount64() >= next_allocation_report) {
+    next_allocation_report = GetTickCount64() + 10000;
+    size_t resources = 0, live_resources = 0, clones = 0;
+    size_t views = 0, live_views = 0, clone_views = 0;
+    uint64_t clone_bytes = 0;
+    renodx::utils::resource::ForEachResourceInfo([&](const auto& info) {
+      if (info.device != device) return;
+      ++resources;
+      if (info.destroyed) return;
+      ++live_resources;
+      if (info.is_clone) {
+        ++clones;
+        clone_bytes += info.extra_vram;
+      }
+    });
+    renodx::utils::resource::ForEachResourceViewInfo([&](const auto& info) {
+      if (info.device != device) return;
+      ++views;
+      if (info.destroyed) return;
+      ++live_views;
+      if (info.is_clone) ++clone_views;
+    });
+    size_t passes = 0, generated_views = 0;
+    if (auto* data = renodx::utils::data::Get<renodx::mods::swapchain::DeviceData>(device)) {
+      const std::shared_lock lock(data->mutex);
+      passes = data->swapchain_proxy_passes.size();
+      for (const auto& [handle, proxy] : data->swapchain_proxy_passes) {
+        generated_views += proxy->pass.render_target_slots.generated_views.size()
+                           + proxy->pass.shader_resource_slots.generated_views.size();
+      }
+    }
+    renodx::utils::log::i("Enshrouded allocations: resources=", resources, " live=", live_resources,
+                        " clones=", clones, " clone_bytes=", clone_bytes,
+                        " views=", views, " live_views=", live_views, " clone_views=", clone_views,
+                        " presentation_passes=", passes, " presentation_views=", generated_views);
+  }
   const auto back_buffer = device->get_resource_desc(
       swapchain->get_current_back_buffer());
 
