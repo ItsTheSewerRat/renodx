@@ -9,7 +9,7 @@ SamplerState source_sampler;
 float4 main([[vk::location(0)]] float2 uv : TEXCOORD0) : SV_Target {
   float3 center = source_texture.SampleLevel(source_sampler, uv, 0.0f).rgb;
   float3 output_color;
-  if (CUSTOM_BLOOM_MODE >= 1.0f) {
+  if (CUSTOM_BLOOM_MODE >= 2.0f) {
     uint width;
     uint height;
     uint levels;

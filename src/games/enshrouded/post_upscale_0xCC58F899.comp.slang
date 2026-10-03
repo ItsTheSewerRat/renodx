@@ -394,19 +394,22 @@ void comp_main()
         {
             precise float3 _39 = _393 * _4_m6;
             float3 bloom_texture = _6.SampleLevel(_11, _38, 0.0f).xyz;
+            if (CUSTOM_BLOOM_MODE >= 1.0f)
+            {
+                // Evaluate suppression at scene exposure, keeping bloom's original units.
+                bloom_texture *= GetBloomDarkPixelScale(_393, bloom_texture * _4_m5);
+            }
             float bloom_weight = _4_m2 * CUSTOM_BLOOM_COMPOSITE_STRENGTH * CUSTOM_BLOOM_STRENGTH;
             precise float3 _40;
-            if (CUSTOM_BLOOM_MODE < 1.0f)
+            if (CUSTOM_BLOOM_MODE < 2.0f)
             {
                 _40 = lerp(_39, bloom_texture, bloom_weight.xxx) * _4_m5;
             }
             else
             {
-                float bloom_luminance = renodx::color::y::from::BT709(max(bloom_texture, 0.0f.xxx));
-                float3 bloom_chroma = max(bloom_texture, 0.0f.xxx) / max(bloom_luminance, 0.0001f);
-                bloom_chroma = max(
-                    renodx::color::grade::Saturation(bloom_chroma, CUSTOM_BLOOM_SATURATION),
-                    0.0f.xxx);
+                float bloom_luminance = max(renodx::color::y::from::BT709(bloom_texture), 0.0f);
+                float3 bloom_chroma = bloom_texture / max(bloom_luminance, 0.0001f);
+                bloom_chroma = renodx::color::grade::Saturation(bloom_chroma, CUSTOM_BLOOM_SATURATION);
                 bloom_chroma /= max(renodx::color::y::from::BT709(bloom_chroma), 0.0001f);
                 float3 selective_bloom = bloom_chroma * bloom_luminance;
                 float native_bloom_weight = max(_4_m2, 0.0f);

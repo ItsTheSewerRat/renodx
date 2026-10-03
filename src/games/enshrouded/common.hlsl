@@ -4,6 +4,13 @@
 #include "./shared.h"
 #include "../../shaders/tonemap/psychov/test30.hlsl"
 
+// Reduce bloom on dark pixels. Inputs are exposed linear BT.709.
+float GetBloomDarkPixelScale(float3 render, float3 bloom) {
+  float mid_gray_bloomed = (0.18f + renodx::color::y::from::BT709(bloom)) / 0.18f;
+  float scene_luminance = renodx::color::y::from::BT709(render) * mid_gray_bloomed;
+  return smoothstep(0.0f, 0.36f, scene_luminance);
+}
+
 float GetSceneToneMapPeak() {
   float peak = RENODX_OUTPUT_ENCODING < 4.0f
       ? 1.0f : RENODX_PEAK_WHITE_NITS / max(RENODX_DIFFUSE_WHITE_NITS, 1.0f);

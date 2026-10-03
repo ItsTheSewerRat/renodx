@@ -31,8 +31,8 @@ uint32_t bloom_base_width = 0u;
 uint32_t bloom_base_height = 0u;
 
 bool OnBloomDownsampleReplace(reshade::api::command_list* cmd_list) {
-  if (shader_injection.fx_bloom_mode < 1.0f) return true;
-  shader_injection.fx_bloom_mode = 1.0f;
+  if (shader_injection.fx_bloom_mode < 2.0f) return true;
+  shader_injection.fx_bloom_mode = 2.0f;
 
   auto* state = renodx::utils::swapchain::GetCurrentState(cmd_list);
   if (state == nullptr || state->current_render_targets.empty()) return true;
@@ -67,7 +67,7 @@ bool OnBloomDownsampleReplace(reshade::api::command_list* cmd_list) {
   bloom_base_height = std::max(bloom_base_height, target_height);
   if (target_width * 3u >= bloom_base_width * 2u
       && target_height * 3u >= bloom_base_height * 2u) {
-    shader_injection.fx_bloom_mode = 2.0f;
+    shader_injection.fx_bloom_mode = 3.0f;
   }
   return true;
 }
@@ -461,8 +461,8 @@ renodx::utils::settings::Settings settings = [] {
               .default_value = 1.0f,
               .label = "Bloom Mode",
               .section = "Effects",
-              .tooltip = "Selects the native full-frame composite or an additive glow extracted above Game Brightness, with additional emphasis on compact highlights.",
-              .labels = {"Native", "Local Glow"},
+              .tooltip = "Controls glow around bright areas and how much it affects dark pixels.",
+              .labels = {"Vanilla", "Vanilla + Black Suppression", "Custom"},
           },
           new renodx::utils::settings::Setting{
               .key = "FxBloomStrength",
@@ -470,7 +470,7 @@ renodx::utils::settings::Settings settings = [] {
               .default_value = 50.0f,
               .label = "Bloom Strength",
               .section = "Effects",
-              .tooltip = "Adjusts bloom intensity from off through twice the default strength.",
+              .tooltip = "Adjusts glow intensity. 0 turns it off; 50 is the default strength.",
               .max = 100.0f,
               .parse = [](float value) { return value * 0.02f; },
           },
@@ -480,9 +480,9 @@ renodx::utils::settings::Settings settings = [] {
               .default_value = 35.0f,
               .label = "Bloom Spread",
               .section = "Effects",
-              .tooltip = "Controls the local glow radius and wider bloom levels. Lower values keep bloom tight around its sources; higher values spread it farther.",
+              .tooltip = "Adjusts how far the glow spreads.",
               .max = 100.0f,
-              .is_enabled = []() { return shader_injection.fx_bloom_mode >= 1.0f; },
+              .is_enabled = []() { return shader_injection.fx_bloom_mode >= 2.0f; },
               .parse = [](float value) { return value * 0.01f; },
           },
           new renodx::utils::settings::Setting{
@@ -491,9 +491,9 @@ renodx::utils::settings::Settings settings = [] {
               .default_value = 150.0f,
               .label = "Bloom Saturation",
               .section = "Effects",
-              .tooltip = "Restores color to the selective bloom without changing its luminance.",
+              .tooltip = "Adjusts the glow's color intensity.",
               .max = 300.0f,
-              .is_enabled = []() { return shader_injection.fx_bloom_mode >= 1.0f; },
+              .is_enabled = []() { return shader_injection.fx_bloom_mode >= 2.0f; },
               .parse = [](float value) { return value * 0.01f; },
           },
       });

@@ -44,7 +44,7 @@ float4 main([[vk::location(0)]] float2 uv : TEXCOORD0) : SV_Target {
   output_color += (axis_p0 + axis_n0 + axis_0p + axis_0n) * 0.0625f;
   output_color += (far_pp + far_np + far_pn + far_nn) * 0.03125f;
 
-  if (CUSTOM_BLOOM_MODE >= 2.0f) {
+  if (CUSTOM_BLOOM_MODE >= 3.0f) {
     float peak_luminance = BloomLuminance(center);
     peak_luminance = max(peak_luminance, BloomLuminance(diagonal_pp));
     peak_luminance = max(peak_luminance, BloomLuminance(diagonal_np));
