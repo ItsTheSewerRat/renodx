@@ -23,6 +23,7 @@
 #include "./swapchain.hpp"
 #include "./native_lut.hpp"
 #include "./lut_transport.hpp"
+#include "./framegen.hpp"
 
 namespace {
 
@@ -293,6 +294,7 @@ void OnPresentOutput(reshade::api::command_queue* queue,
                      uint32_t dirty_rect_count,
                      const reshade::api::rect* dirty_rects) {
   if (auto* cached = renodx::utils::data::Get<enshrouded::CachedSwapchain>(swapchain)) {
+    enshrouded::framegen_output::OnPresent(cached);
     renodx::mods::swapchain::OnPresent(queue, cached, source_rect, dest_rect, dirty_rect_count, dirty_rects);
   }
 }
@@ -311,6 +313,17 @@ renodx::utils::settings::Settings settings = [] {
       {"ColorGradeHighlightSaturation", &shader_injection.tone_map_highlight_saturation},
       {"ColorGradeBlowout", &shader_injection.tone_map_blowout},
       {"ColorGradeFlare", &shader_injection.tone_map_flare},
+  });
+
+  default_settings.push_back(new renodx::utils::settings::Setting{
+      .key = "DLSSGHDRPatch",
+      .binding = &enshrouded::framegen::enabled,
+      .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+      .default_value = 0.0f,
+      .label = "Frame Generation HDR Fix",
+      .section = "Compatibility",
+      .tooltip = "Corrects HDR output with the Enshrouded DLSS Frame Generation mod. Requires HDR10 output and a game restart.",
+      .is_global = true,
   });
 
   for (auto* setting : default_settings) {
@@ -512,6 +525,7 @@ renodx::utils::settings::Settings settings = [] {
               .section = "Display Output",
               .tooltip = "Selects linear SDR, sRGB, gamma 2.2, gamma 2.4, HDR10/PQ, or scRGB output. Vulkan surface-format changes apply after the game recreates its swapchain, normally on restart.",
               .labels = {"None", "sRGB", "Gamma 2.2", "Gamma 2.4", "HDR10", "scRGB"},
+              .is_enabled = []() { return !enshrouded::framegen::active; },
               .on_change_value = [](float, float current) {
                 ApplySwapChainEncodingTarget(current);
               },
@@ -589,7 +603,7 @@ bool initialized = false;
 extern "C" __declspec(dllexport) constexpr const char* NAME = "RenoDX";
 extern "C" __declspec(dllexport) constexpr const char* DESCRIPTION = "RenoDX HDR for Enshrouded";
 
-BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
+BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
   switch (fdw_reason) {
     case DLL_PROCESS_ATTACH:
       if (!reshade::register_addon(h_module)) return FALSE;
@@ -690,6 +704,7 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
       break;
 
     case DLL_PROCESS_DETACH:
+      enshrouded::framegen::Use(fdw_reason, nullptr);
       enshrouded::native_lut::Use(fdw_reason);
       enshrouded::lut_transport::Use(fdw_reason);
       reshade::unregister_event<reshade::addon_event::destroy_swapchain>(OnDestroySwapChainOutput);
@@ -720,5 +735,28 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
         OnInitSwapChainOutput);
   }
   renodx::mods::shader::Use(fdw_reason, custom_shaders, &shader_injection);
+  enshrouded::framegen::Use(fdw_reason, reinterpret_cast<const float*>(&swap_chain_injection));
+  return TRUE;
+}
+
+extern "C" __declspec(dllexport) bool AddonInit(HMODULE addon_module, HMODULE reshade_module) {
+  if (initialized) return true;
+  // Seed both SDK handles before registration and any other ReShade calls.
+  if (reshade::internal::get_current_module_handle(addon_module) != addon_module
+      || reshade::internal::get_reshade_module_handle(reshade_module) != reshade_module) {
+    const auto log = reinterpret_cast<void (*)(void*, int, const char*)>(GetProcAddress(reshade_module, "ReShadeLogMessage"));
+    if (log != nullptr) log(addon_module, 1, "Enshrouded: ReShade SDK module handles do not match the initialization handles.");
+    return false;
+  }
+  return InitializeAddon(addon_module, DLL_PROCESS_ATTACH) != FALSE;
+}
+
+extern "C" __declspec(dllexport) void AddonUninit(HMODULE addon_module, HMODULE) {
+  if (initialized) InitializeAddon(addon_module, DLL_PROCESS_DETACH);
+}
+
+BOOL APIENTRY DllMain(HMODULE h_module, DWORD reason, LPVOID) {
+  if (reason == DLL_PROCESS_ATTACH) reshade::internal::get_current_module_handle(h_module);
+  if (reason == DLL_PROCESS_DETACH && initialized) InitializeAddon(h_module, reason);
   return TRUE;
 }
