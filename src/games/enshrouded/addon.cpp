@@ -21,6 +21,8 @@
 #include "./shader_layout.hpp"
 #include "./shared.h"
 #include "./swapchain.hpp"
+#include "./native_lut.hpp"
+#include "./lut_transport.hpp"
 
 namespace {
 
@@ -74,7 +76,7 @@ renodx::mods::shader::CustomShaders custom_shaders = {
     CustomShaderEntry(0xAE029AD6),
     CustomShaderEntryCallback(0xFF161498, OnBloomDownsampleReplace),
     CustomShaderEntry(0xC979715F),
-    CustomShaderEntry(0xCC58F899),
+    CustomShaderEntryCallback(0xCC58F899, enshrouded::lut_transport::Prepare),
     CustomSwapchainShader(0x73D56D6F),
     CustomSwapchainShader(0xAF3083DD),
 };
@@ -589,6 +591,8 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
   switch (fdw_reason) {
     case DLL_PROCESS_ATTACH:
       if (!reshade::register_addon(h_module)) return FALSE;
+      enshrouded::native_lut::Use(fdw_reason);
+      enshrouded::lut_transport::Use(fdw_reason);
 
       if (!initialized) {
         shader_injection.graphics_white_nits = 203.0f;
@@ -615,6 +619,18 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
                  && injection.push_constants.binding == 0u
                  && injection.push_constants.count == sizeof(ShaderInjectData) / sizeof(float)
                  && enshrouded::IsShaderInjectionLayout(params.first(params.size() - 1u));
+        };
+        custom_shaders.at(0xCC58F899).on_drawn = enshrouded::lut_transport::Restore;
+        custom_shaders.at(0xCC58F899).on_inject = [](reshade::api::command_list* commands) {
+          auto values = shader_injection;
+          const auto* data = renodx::utils::data::Get<enshrouded::lut_transport::CommandData>(commands);
+          values.extended_lut_available = data != nullptr && data->available ? 1.0f : 0.0f;
+          const auto* state = renodx::utils::shader::GetCurrentState(commands);
+          const auto* pipeline = state->stage_states[renodx::utils::shader::COMPUTE_INDEX].pipeline_details;
+          commands->push_constants(pipeline->injection_visibility, pipeline->injection_layout,
+              static_cast<uint32_t>(pipeline->injection_index), pipeline->injection_constant_buffer_offset,
+              sizeof(values) / sizeof(float), &values);
+          return false;
         };
         for (auto& [hash, shader] : custom_shaders) {
           shader.on_replace = [hash,
@@ -672,6 +688,8 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID) {
       break;
 
     case DLL_PROCESS_DETACH:
+      enshrouded::native_lut::Use(fdw_reason);
+      enshrouded::lut_transport::Use(fdw_reason);
       reshade::unregister_event<reshade::addon_event::destroy_swapchain>(OnDestroySwapChainOutput);
       reshade::unregister_event<reshade::addon_event::init_swapchain>(
           OnInitSwapChainOutput);

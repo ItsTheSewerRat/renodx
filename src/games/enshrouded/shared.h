@@ -38,12 +38,14 @@ struct ShaderInjectData {
 
   float fx_bloom_saturation;
   float fx_bloom_spread;
+  float extended_lut_available;
+
 };
 
 #ifdef __cplusplus
 #include <cstddef>
 
-static_assert(sizeof(ShaderInjectData) == 116);
+static_assert(sizeof(ShaderInjectData) == 120);
 static_assert(alignof(ShaderInjectData) == 4);
 static_assert(offsetof(ShaderInjectData, peak_white_nits) == 0);
 static_assert(offsetof(ShaderInjectData, diffuse_white_nits) == 4);
@@ -74,6 +76,7 @@ static_assert(offsetof(ShaderInjectData, fx_bloom_strength) == 100);
 static_assert(offsetof(ShaderInjectData, fx_bloom_mode) == 104);
 static_assert(offsetof(ShaderInjectData, fx_bloom_saturation) == 108);
 static_assert(offsetof(ShaderInjectData, fx_bloom_spread) == 112);
+static_assert(offsetof(ShaderInjectData, extended_lut_available) == 116);
 #endif
 
 #ifndef __cplusplus

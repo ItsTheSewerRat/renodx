@@ -1,4 +1,5 @@
 #include "./common.hlsl"
+#include "./lut.hlsl"
 #include "./ui.slang"
 
 struct _24
@@ -452,6 +453,10 @@ void comp_main()
             if (RENODX_TONE_MAP_TYPE != 0.0f && RENODX_COLOR_GRADE_STRENGTH == 0.0f)
             {
                 _533 = _514;
+            }
+            else if (RENODX_TONE_MAP_TYPE != 0.0f && shader_injection.extended_lut_available != 0.0f)
+            {
+                _533 = LimitSceneColor(lerp(_514, SampleExtendedSceneLut(_514 * _4_m1), RENODX_COLOR_GRADE_STRENGTH));
             }
             else
             {
