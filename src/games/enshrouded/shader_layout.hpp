@@ -7,7 +7,7 @@
 
 namespace enshrouded {
 
-// Restrict injection to known layouts to preserve native Vulkan binding flags.
+// Match only replacement shaders; rebuilding other layouts can lose Vulkan flags.
 inline bool IsShaderInjectionLayout(std::span<const reshade::api::pipeline_layout_param> params) {
   using enum reshade::api::descriptor_type;
   constexpr auto unused = static_cast<reshade::api::descriptor_type>(~0u);
@@ -16,9 +16,7 @@ inline bool IsShaderInjectionLayout(std::span<const reshade::api::pipeline_layou
   if (params.empty() || params.size() > sets.size()) return false;
 
   for (size_t i = 0; i < params.size(); ++i) {
-    // None of the six replacement shaders has a native push-constant prefix.
-    // ReShade 6.8 reports the native sets through the static-sampler form.
-    // Inspect its base ranges without discarding or rewriting sampler metadata.
+    // Read descriptor ranges while preserving ReShade's sampler metadata.
     std::array<reshade::api::descriptor_range, 9> static_ranges;
     std::span<const reshade::api::descriptor_range> ranges;
     switch (params[i].type) {
@@ -62,8 +60,7 @@ inline bool IsShaderInjectionLayout(std::span<const reshade::api::pipeline_layou
   if (sets[0] == std::array{texture_shader_resource_view, sampler, unused, unused, unused, unused, unused, unused, unused}) return true;
   // 0x73D56D6F / 0xAF3083DD: vertex parameters, pixel parameters, UI texture.
   if (sets[0] == std::array{constant_buffer, constant_buffer, texture_shader_resource_view, sampler, unused, unused, unused, unused, unused}) return true;
-  // 0xCC58F899: post-upscale scene composite. The captured native layout also
-  // has a storage buffer at binding 6, although the replacement does not use it.
+  // 0xCC58F899: scene composite; native binding 6 is unused by the replacement.
   return sets[0] == std::array{constant_buffer, texture_shader_resource_view, texture_shader_resource_view, texture_shader_resource_view, texture_shader_resource_view, texture_shader_resource_view, shader_storage_buffer, texture_unordered_access_view, sampler};
 }
 

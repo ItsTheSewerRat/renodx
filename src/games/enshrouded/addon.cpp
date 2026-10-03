@@ -15,7 +15,7 @@
 #include "../../mods/shader.hpp"
 #include "../../mods/swapchain.hpp"
 #include "../../templates/settings.hpp"
-#include "../../utils/date.hpp"
+#include <winver.h>
 #include "../../utils/settings.hpp"
 #include "../../utils/swapchain.hpp"
 #include "./shader_layout.hpp"
@@ -82,8 +82,7 @@ renodx::mods::shader::CustomShaders custom_shaders = {
     CustomSwapchainShader(0xAF3083DD),
 };
 
-// Keep the fullscreen output pass on a compact push-constant payload while
-// game shaders receive the scene/grading payload from shared.h.
+// The output pass uses fewer settings than the scene shaders.
 struct SwapChainInjectData {
   float peak_white_nits;
   float diffuse_white_nits;
@@ -109,10 +108,9 @@ void SyncSwapChainInjection() {
   swap_chain_injection = {
       .peak_white_nits = shader_injection.peak_white_nits,
       .diffuse_white_nits = shader_injection.diffuse_white_nits,
-      // Enshrouded applies an sRGB OETF before the swapchain proxy input.
+      // The game sends sRGB-encoded color to the output pass.
       .swap_chain_decoding = 1.0f,
-      // UI EOTF is applied to UI draws before composition. Applying it here
-      // would reshape the completed scene and break the scene black floor.
+      // UI gamma is already applied before composition.
       .swap_chain_gamma_correction = 0.0f,
       .swap_chain_custom_color_space = swap_chain_custom_color_space,
       .swap_chain_clamp_color_space = -1.0f,
@@ -177,8 +175,7 @@ void OnDestroySwapChainOutput(reshade::api::swapchain* swapchain, bool) {
   for (uint32_t index = 0; index < swapchain->get_back_buffer_count(); ++index) {
     const auto found = data->swapchain_proxy_passes.find(swapchain->get_back_buffer(index).handle);
     if (found == data->swapchain_proxy_passes.end()) continue;
-    // The shared resource callback frees each backbuffer's clone. Release the
-    // presentation pass's descriptors and views before that image is freed.
+    // Release output views before the shared callback frees their images.
     found->second->Destroy(device);
     delete found->second;
     data->swapchain_proxy_passes.erase(found);
@@ -198,7 +195,7 @@ void OnPresent(reshade::api::command_queue* queue,
   bloom_base_height = 0u;
 
   auto* device = queue->get_device();
-  // Temporary allocation diagnostics for the intermittent image-view exhaustion.
+  // Track image-view allocations to diagnose corruption.
   static ULONGLONG next_allocation_report = 0;
   if (GetTickCount64() >= next_allocation_report) {
     next_allocation_report = GetTickCount64() + 10000;
@@ -428,7 +425,7 @@ renodx::utils::settings::Settings settings = [] {
               .default_value = 0.0f,
               .label = "FSR RCAS Sharpening",
               .section = "Effects",
-              .tooltip = "Enables Robust Contrast Adaptive Sharpening for the scene.",
+              .tooltip = "Sharpens scene details.",
               .labels = {"Off", "On"},
           },
           new renodx::utils::settings::Setting{
@@ -523,7 +520,7 @@ renodx::utils::settings::Settings settings = [] {
               .default_value = 4.0f,
               .label = "Encoding",
               .section = "Display Output",
-              .tooltip = "Selects linear SDR, sRGB, gamma 2.2, gamma 2.4, HDR10/PQ, or scRGB output. Vulkan surface-format changes apply after the game recreates its swapchain, normally on restart.",
+              .tooltip = "Sets how the image is encoded for SDR or HDR output. Restart after changing it.",
               .labels = {"None", "sRGB", "Gamma 2.2", "Gamma 2.4", "HDR10", "scRGB"},
               .is_enabled = []() { return !enshrouded::framegen::active; },
               .on_change_value = [](float, float current) {
@@ -538,28 +535,19 @@ renodx::utils::settings::Settings settings = [] {
               .default_value = 0.0f,
               .label = "Display Standard",
               .section = "Display Output",
-              .tooltip = "Selects the source display standard: BT.709 D65, BT.709 D93, NTSC-U CRT, or NTSC-J CRT (ARIB TR-B9 D93).",
+              .tooltip = "Sets the color space used to interpret the image. BT.709 D65 is the default.",
               .labels = {"BT.709 D65", "BT.709 D93", "NTSC-U CRT", "NTSC-J CRT"},
               .is_global = true,
           },
           new renodx::utils::settings::Setting{
               .value_type = renodx::utils::settings::SettingValueType::TEXT,
-              .label = "- Addon maintained by Rat.",
+              .label = "Mod by ItsTheSewerRat. RenoDX by ShortFuse.",
               .section = "About",
           },
           new renodx::utils::settings::Setting{
+              .key = "BuildVersion",
               .value_type = renodx::utils::settings::SettingValueType::TEXT,
-              .label = "- Made for Enshrouded.",
-              .section = "About",
-          },
-          new renodx::utils::settings::Setting{
-              .value_type = renodx::utils::settings::SettingValueType::TEXT,
-              .label = "- Many thanks to ShortFuse for RenoDX.",
-              .section = "About",
-          },
-          new renodx::utils::settings::Setting{
-              .value_type = renodx::utils::settings::SettingValueType::TEXT,
-              .label = std::string("- Build: ") + renodx::utils::date::ISO_DATE_TIME,
+              .label = "Build: Unknown",
               .section = "About",
           },
       },
@@ -600,8 +588,8 @@ bool initialized = false;
 
 }  // namespace
 
-extern "C" __declspec(dllexport) constexpr const char* NAME = "RenoDX";
-extern "C" __declspec(dllexport) constexpr const char* DESCRIPTION = "RenoDX HDR for Enshrouded";
+extern "C" __declspec(dllexport) constexpr const char* NAME = "RenoDX Enshrouded";
+extern "C" __declspec(dllexport) constexpr const char* DESCRIPTION = "RenoDX for Enshrouded";
 
 BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
   switch (fdw_reason) {
@@ -611,6 +599,24 @@ BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
       enshrouded::lut_transport::Use(fdw_reason);
 
       if (!initialized) {
+        if (auto resource = FindResourceW(h_module, MAKEINTRESOURCEW(1), MAKEINTRESOURCEW(16))) {
+          auto bytes = static_cast<const std::byte*>(LockResource(LoadResource(h_module, resource)));
+          constexpr size_t value_offset = (3 * sizeof(WORD) + sizeof(L"VS_VERSION_INFO") + 3) & ~size_t(3);
+          if (bytes != nullptr && SizeofResource(h_module, resource) >= value_offset + sizeof(VS_FIXEDFILEINFO)) {
+            auto version = reinterpret_cast<const VS_FIXEDFILEINFO*>(bytes + value_offset);
+            if (version->dwSignature == VS_FFI_SIGNATURE) {
+              for (auto* setting : settings) {
+                if (setting->key == "BuildVersion") {
+                  setting->label = "Build: " + std::to_string(HIWORD(version->dwFileVersionMS)) + "."
+                      + std::to_string(LOWORD(version->dwFileVersionMS)) + "."
+                      + std::to_string(HIWORD(version->dwFileVersionLS)) + "."
+                      + std::to_string(LOWORD(version->dwFileVersionLS));
+                  break;
+                }
+              }
+            }
+          }
+        }
         shader_injection.graphics_white_nits = 203.0f;
         shader_injection.eye_adaptation_strength = 1.0f;
         shader_injection.gamma_correction = 1.0f;
@@ -654,7 +660,6 @@ BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
                                            ? renodx::utils::shader::COMPUTE_INDEX
                                            : renodx::utils::shader::PIXEL_INDEX,
                                on_replace = std::move(shader.on_replace)](reshade::api::command_list* cmd_list) {
-            // Unsupported layouts must retain the native shader.
             auto* state = renodx::utils::shader::GetCurrentState(cmd_list);
             if (state == nullptr) return false;
             const auto* pipeline = state->stage_states[stage].pipeline_details;

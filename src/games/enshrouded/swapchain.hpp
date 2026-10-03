@@ -11,7 +11,7 @@
 
 namespace enshrouded {
 
-// Cache backbuffers to avoid repeated image enumeration and Steam overlay allocations.
+// Cache backbuffers to prevent repeated Steam overlay allocations.
 struct __declspec(uuid("e63db4ef-9bd3-49de-ad4f-f8873d3c086c")) CachedSwapchain final : reshade::api::swapchain {
   reshade::api::swapchain* original;
   std::vector<reshade::api::resource> back_buffers;
