@@ -92,9 +92,10 @@ struct SwapChainInjectData {
   float swap_chain_clamp_color_space;
   float swap_chain_encoding;
   float swap_chain_encoding_color_space;
+  float graphics_white_nits;
 };
 
-static_assert(sizeof(SwapChainInjectData) == 8u * sizeof(float));
+static_assert(sizeof(SwapChainInjectData) == 9u * sizeof(float));
 
 SwapChainInjectData swap_chain_injection = {};
 bool swap_chain_target_sync_pending = true;
@@ -116,6 +117,7 @@ void SyncSwapChainInjection() {
       .swap_chain_clamp_color_space = -1.0f,
       .swap_chain_encoding = active_swap_chain_encoding,
       .swap_chain_encoding_color_space = active_swap_chain_encoding == 4.0f ? 1.0f : 0.0f,
+      .graphics_white_nits = shader_injection.graphics_white_nits,
   };
 }
 
