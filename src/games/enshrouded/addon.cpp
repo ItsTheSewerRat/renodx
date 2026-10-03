@@ -310,14 +310,23 @@ renodx::utils::settings::Settings settings = [] {
   });
 
   for (auto* setting : default_settings) {
-    if (setting->key == "ToneMapPeakNits") {
+    if (setting->key == "ToneMapType") {
+      setting->labels = {"Vanilla", "PsychoV30"};
+      setting->default_value = 1.0f;
+      setting->parse = [](float value) { return value == 0.0f ? 0.0f : 1.0f; };
+      setting->is_visible = []() { return true; };
+      setting->tooltip = "Controls how scene brightness and color are mapped to the display.";
+    } else if (setting->key == "ToneMapPeakNits") {
       setting->default_value = 1000.0f;
       setting->can_reset = true;
     } else if (setting->key == "ColorGradeContrast") {
       setting->parse = [](float value) {
         return value <= 50.0f ? 0.8f + (value * 0.004f) : value * 0.02f;
       };
-      break;
+    } else if (setting->key == "ColorGradeHighlightSaturation"
+               || setting->key == "ColorGradeBlowout"
+               || setting->key == "ColorGradeFlare") {
+      setting->is_enabled = []() { return shader_injection.tone_map_type != 0.0f; };
     }
   }
 
@@ -337,7 +346,7 @@ renodx::utils::settings::Settings settings = [] {
               .default_value = 1.0f,
               .label = "Scene EOTF",
               .section = "Tone Mapping",
-              .tooltip = "Emulates a display EOTF on the HDR scene before UI composition.",
+              .tooltip = "Adjusts the scene's gamma response.",
               .labels = {"Off", "2.2", "BT.1886"},
               .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
           },
@@ -348,17 +357,17 @@ renodx::utils::settings::Settings settings = [] {
               .default_value = 1.0f,
               .label = "UI EOTF",
               .section = "Tone Mapping",
-              .tooltip = "Emulates a display EOTF for UI and HUD elements without applying it twice to the scene.",
+              .tooltip = "Adjusts gamma for menus and HUD elements.",
               .labels = {"Off", "2.2", "2.4"},
               .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
           },
           new renodx::utils::settings::Setting{
               .key = "ToneMapHueShift",
               .binding = &shader_injection.tone_map_hue_shift,
-              .default_value = 0.0f,
+              .default_value = 80.0f,
               .label = "Hue Shift",
               .section = "Tone Mapping",
-              .tooltip = "Emulates hue shifts caused by per-channel SDR tone mapping.",
+              .tooltip = "Shifts colors toward the game's original SDR look. 0 disables the effect.",
               .max = 100.0f,
               .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
               .parse = [](float value) { return value * 0.01f; },
@@ -367,10 +376,10 @@ renodx::utils::settings::Settings settings = [] {
           new renodx::utils::settings::Setting{
               .key = "ToneMapPerChannelBlowout",
               .binding = &shader_injection.per_channel_blowout_restoration,
-              .default_value = 0.0f,
+              .default_value = 30.0f,
               .label = "Per Channel Blowout",
               .section = "Tone Mapping",
-              .tooltip = "Restores color lost by the game's per-channel SDR grading.",
+              .tooltip = "Fades bright colors toward white, matching the original SDR look. 0 disables the effect.",
               .max = 100.0f,
               .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
               .parse = [](float value) { return value * 0.01f; },
@@ -385,7 +394,7 @@ renodx::utils::settings::Settings settings = [] {
           .default_value = 100.0f,
           .label = "Scene Grading",
           .section = "Color Grading",
-          .tooltip = "Controls the strength of the game's scene color grading.",
+          .tooltip = "Adjusts the strength of the game's color grading.",
           .max = 100.0f,
           .is_enabled = []() { return shader_injection.tone_map_type != 0.0f; },
           .parse = [](float value) { return value * 0.01f; },

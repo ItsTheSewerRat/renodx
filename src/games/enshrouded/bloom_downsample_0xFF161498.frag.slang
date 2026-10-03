@@ -1,4 +1,4 @@
-#include "./shared.h"
+#include "./common.hlsl"
 
 [[vk::binding(0, 0)]]
 Texture2D<float4> source_texture;
@@ -7,7 +7,7 @@ Texture2D<float4> source_texture;
 SamplerState source_sampler;
 
 float BloomLuminance(float3 color) {
-  return renodx::color::y::from::BT709(max(color, 0.0f.xxx));
+  return max(renodx::color::y::from::BT709(color), 0.0f);
 }
 
 float BloomSourceWeight(
@@ -59,13 +59,12 @@ float4 main([[vk::location(0)]] float2 uv : TEXCOORD0) : SV_Target {
     peak_luminance = max(peak_luminance, BloomLuminance(far_pn));
     peak_luminance = max(peak_luminance, BloomLuminance(far_nn));
 
-    renodx::draw::Config tone_map_config = renodx::draw::BuildConfig();
     float gate_start_nits = RENODX_DIFFUSE_WHITE_NITS;
     float gate_end_nits = max(
         min(RENODX_DIFFUSE_WHITE_NITS * 2.0f, RENODX_PEAK_WHITE_NITS),
         gate_start_nits + 1.0f);
     float mapped_peak_nits = BloomLuminance(
-        renodx::draw::ToneMapPass(peak_luminance.xxx, tone_map_config))
+        ApplySceneToneMap(peak_luminance.xxx))
         * RENODX_DIFFUSE_WHITE_NITS;
     float nits_per_scene_luminance = mapped_peak_nits / max(peak_luminance, 0.0001f);
     float filtered_luminance = BloomLuminance(output_color);

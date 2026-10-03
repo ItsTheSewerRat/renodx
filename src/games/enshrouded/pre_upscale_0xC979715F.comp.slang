@@ -119,9 +119,10 @@ void comp_main()
     if ((_4_m0 & 1u) != 0u)
     {
         precise float2 _43 = float2(gl_GlobalInvocationID.xy) / 32.0f.xx;
-        float3 _185 = max(_175.xyz, 0.0f.xxx);
+        // Preserve wide-gamut RGB; only the exposure calculation needs positive luminance.
+        float3 _185 = RENODX_TONE_MAP_TYPE == 0.0f ? max(_175.xyz, 0.0f.xxx) : _175.xyz;
         precise float3 _44 = _185 * _7_m1;
-        precise float _45 = dot(_44, float3(0.2125000059604644775390625f, 0.7153999805450439453125f, 0.07209999859333038330078125f)) + 0.000244140625f;
+        precise float _45 = max(dot(_44, float3(0.2125000059604644775390625f, 0.7153999805450439453125f, 0.07209999859333038330078125f)), 0.0f) + 0.000244140625f;
         float _188 = log2(_45);
         precise float _46 = _188 - (-12.0f);
         precise float _47 = _46 * 0.0416666679084300994873046875f;
@@ -144,8 +145,7 @@ void comp_main()
         precise float _54 = _7_m5 * _52;
         precise float _55 = _7_m2 + _53;
         precise float _56 = _55 + _54;
-        // Preserve the exact vanilla path at 100%. Lower values attenuate the
-        // exposure correction in stops; 0% produces an identity multiplier.
+        // 100% keeps native eye adaptation; 0% disables it.
         precise float _57;
         if (CUSTOM_EYE_ADAPTATION_STRENGTH == 1.0f)
         {
@@ -193,7 +193,7 @@ void comp_main()
             float3 _260;
             float3 _262;
             _258 = 0.0f.xxx;
-            _260 = 0.0f.xxx;
+            _260 = RENODX_TONE_MAP_TYPE == 0.0f ? 0.0f.xxx : -1000000.0f.xxx;
             _262 = 1000000.0f.xxx;
             for (uint _264 = 0u; _264 < 4u; )
             {

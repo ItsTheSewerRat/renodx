@@ -39,44 +39,6 @@ struct _23
     _26 _m3;
 };
 
-struct _32
-{
-    float4 _m0;
-    float3 _m1;
-    float _m2;
-    float3 _m3;
-    float3 _m4;
-    uint _m5;
-};
-
-struct _33
-{
-    float _m0;
-    float _m1;
-    float _m2;
-    float _m3;
-    float _m4;
-    uint _m5;
-    uint _m6;
-    uint _m7;
-};
-
-struct _34
-{
-    float _m0;
-    uint _m1;
-    uint _m2;
-    uint _m3;
-};
-
-struct _31
-{
-    int _m0;
-    _32 _m1;
-    _33 _m2;
-    _34 _m3;
-};
-
 cbuffer _22_4 : register(b0, space0)
 {
     uint _4_m0 : packoffset(c0);
@@ -108,6 +70,213 @@ struct SPIRV_Cross_Input
 {
     uint3 gl_GlobalInvocationID : SV_DispatchThreadID;
 };
+
+float3 ApplyVanillaToneMap(float3 color, _23 parameters) {
+            float3 _513;
+            switch (parameters._m0)
+            {
+                case 1:
+                {
+                    precise float _162 = 256.0f * 65536.0f;
+                    precise float _163 = 1.0f / _162;
+                    float _500 = min(max(max(max(color.x, color.y), color.z), _163), parameters._m1._m2);
+                    precise float3 _164 = color / _500.xxx;
+                    float _503 = pow(_500, parameters._m1._m0.x);
+                    precise float _165 = pow(_503, parameters._m1._m0.y) * parameters._m1._m0.z;
+                    precise float _166 = _165 + parameters._m1._m0.w;
+                    precise float _167 = _503 / _166;
+                    precise float3 _168 = pow(lerp(pow(_164, parameters._m1._m1), 1.0f.xxx, pow(_167.xxx, parameters._m1._m3)), parameters._m1._m4) * _167;
+                    _513 = _168;
+                    break;
+                }
+                case 2:
+                {
+                    float _457 = log2(0.00017578000552020967006683349609375f);
+                    float _458 = log2(16.2917003631591796875f);
+                    float3 _460 = _457.xxx;
+                    precise float3 _126 = clamp(log2(mul(float3x3(float3(0.842479050159454345703125f, 0.0423282422125339508056640625f, 0.0423756539821624755859375f), float3(0.0784336030483245849609375f, 0.87846863269805908203125f, 0.0784336030483245849609375f), float3(0.079223744571208953857421875f, 0.07916612923145294189453125f, 0.8791429996490478515625f)), color)), _460, _458.xxx) - _460;
+                    precise float _127 = _458 - _457;
+                    precise float3 _128 = _126 / _127.xxx;
+                    precise float3 _129 = _128 * _128;
+                    precise float3 _130 = _129 * _129;
+                    precise float3 _131 = _130 * 15.5f;
+                    precise float3 _132 = _131 * _129;
+                    precise float3 _133 = _130 * 40.1399993896484375f;
+                    precise float3 _134 = _133 * _128;
+                    precise float3 _135 = _132 - _134;
+                    precise float3 _136 = _130 * 31.95999908447265625f;
+                    precise float3 _137 = _135 + _136;
+                    precise float3 _138 = _129 * 6.868000030517578125f;
+                    precise float3 _139 = _138 * _128;
+                    precise float3 _140 = _137 - _139;
+                    precise float3 _141 = _129 * 0.4298000037670135498046875f;
+                    precise float3 _142 = _140 + _141;
+                    precise float3 _143 = _128 * 0.119099996984004974365234375f;
+                    precise float3 _144 = _142 + _143;
+                    precise float3 _145 = _144 - 0.002319999970495700836181640625f.xxx;
+                    precise float3 _147 = _145 * 1.0f.xxx;
+                    precise float3 _148 = _147 + 0.0f.xxx;
+                    float3 _465 = dot(_145, float3(0.2125999927520751953125f, 0.715200006961822509765625f, 0.072200000286102294921875f)).xxx;
+                    precise float3 _149 = pow(_148, 1.14999997615814208984375f.xxx) - _465;
+                    precise float3 _150 = _149 * 1.2000000476837158203125f;
+                    precise float3 _151 = _465 + _150;
+                    precise float3 _152 = mul(float3x3(float3(1.19687902927398681640625f, -0.0528968535363674163818359375f, -0.0529716350138187408447265625f), float3(-0.0980208814144134521484375f, 1.1519031524658203125f, -0.098043449223041534423828125f), float3(-0.099029742181301116943359375f, -0.098961174488067626953125f, 1.1510736942291259765625f)), _151);
+                    float _466 = _152.x;
+                    float _474;
+                    do
+                    {
+                        if (_466 <= 0.040449999272823333740234375f)
+                        {
+                            precise float _155 = _466 / 12.9200000762939453125f;
+                            _474 = _155;
+                            break;
+                        }
+                        else
+                        {
+                            precise float _153 = _466 + 0.054999999701976776123046875f;
+                            precise float _154 = _153 / 1.05499994754791259765625f;
+                            _474 = pow(_154, 2.400000095367431640625f);
+                            break;
+                        }
+                        break; // unreachable workaround
+                    } while(false);
+                    float _475 = _152.y;
+                    float _483;
+                    do
+                    {
+                        if (_475 <= 0.040449999272823333740234375f)
+                        {
+                            precise float _158 = _475 / 12.9200000762939453125f;
+                            _483 = _158;
+                            break;
+                        }
+                        else
+                        {
+                            precise float _156 = _475 + 0.054999999701976776123046875f;
+                            precise float _157 = _156 / 1.05499994754791259765625f;
+                            _483 = pow(_157, 2.400000095367431640625f);
+                            break;
+                        }
+                        break; // unreachable workaround
+                    } while(false);
+                    float _484 = _152.z;
+                    float _492;
+                    do
+                    {
+                        if (_484 <= 0.040449999272823333740234375f)
+                        {
+                            precise float _161 = _484 / 12.9200000762939453125f;
+                            _492 = _161;
+                            break;
+                        }
+                        else
+                        {
+                            precise float _159 = _484 + 0.054999999701976776123046875f;
+                            precise float _160 = _159 / 1.05499994754791259765625f;
+                            _492 = pow(_160, 2.400000095367431640625f);
+                            break;
+                        }
+                        break; // unreachable workaround
+                    } while(false);
+                    _513 = float3(_474, _483, _492);
+                    break;
+                }
+                case 3:
+                {
+                    precise float3 _115 = mul(float3x3(float3(0.59719002246856689453125f, 0.354579985141754150390625f, 0.048229999840259552001953125f), float3(0.075999997556209564208984375f, 0.908339977264404296875f, 0.0156599991023540496826171875f), float3(0.0284000001847743988037109375f, 0.13382999598979949951171875f, 0.837769985198974609375f)), color);
+                    precise float3 _117 = _115 + 0.02457859925925731658935546875f.xxx;
+                    precise float3 _118 = _115 * _117;
+                    precise float3 _119 = _118 - 9.0537003416102379560470581054688e-05f.xxx;
+                    precise float3 _120 = _115 * 0.98372900485992431640625f;
+                    precise float3 _121 = _120 + 0.4329510033130645751953125f.xxx;
+                    precise float3 _122 = _115 * _121;
+                    precise float3 _123 = _122 + 0.23808099329471588134765625f.xxx;
+                    precise float3 _124 = _119 / _123;
+                    _513 = clamp(mul(float3x3(float3(1.60475003719329833984375f, -0.5310800075531005859375f, -0.0736699998378753662109375f), float3(-0.10208000242710113525390625f, 1.108129978179931640625f, -0.00604999996721744537353515625f), float3(-0.00326999998651444911956787109375f, -0.07276000082492828369140625f, 1.0760200023651123046875f)), _124), 0.0f.xxx, 1.0f.xxx);
+                    break;
+                }
+                case 4:
+                {
+                    precise float3 _94 = color * parameters._m2._m1;
+                    precise float _95 = parameters._m2._m3 * parameters._m2._m2;
+                    float3 _450 = _95.xxx;
+                    precise float3 _96 = _94 + _450;
+                    precise float3 _97 = color * _96;
+                    precise float _98 = parameters._m2._m4 * 0.00999999977648258209228515625f;
+                    float3 _451 = _98.xxx;
+                    precise float3 _99 = _97 + _451;
+                    float3 _452 = parameters._m2._m2.xxx;
+                    precise float3 _100 = _94 + _452;
+                    precise float3 _101 = color * _100;
+                    precise float _102 = parameters._m2._m4 * 0.300000011920928955078125f;
+                    float3 _453 = _102.xxx;
+                    precise float3 _103 = _101 + _453;
+                    precise float3 _104 = _99 / _103;
+                    precise float3 _105 = _104 - 0.0333333313465118408203125f.xxx;
+                    float3 _454 = parameters._m2._m0.xxx;
+                    precise float3 _106 = _454 * parameters._m2._m1;
+                    precise float3 _107 = _106 + _450;
+                    precise float3 _108 = _454 * _107;
+                    precise float3 _109 = _108 + _451;
+                    precise float3 _110 = _106 + _452;
+                    precise float3 _111 = _454 * _110;
+                    precise float3 _112 = _111 + _453;
+                    precise float3 _113 = _109 / _112;
+                    precise float3 _114 = _113 - 0.0333333313465118408203125f.xxx;
+                    precise float3 _93 = _105 / _114;
+                    _513 = clamp(_93, 0.0f.xxx, 1.0f.xxx);
+                    break;
+                }
+                case 5:
+                {
+                    precise float _59 = dot(color, float3(0.2125000059604644775390625f, 0.7153999805450439453125f, 0.07209999859333038330078125f)) * parameters._m3._m0;
+                    precise float3 _62 = color * parameters._m2._m1;
+                    precise float _63 = parameters._m2._m3 * parameters._m2._m2;
+                    float3 _441 = _63.xxx;
+                    precise float3 _64 = _62 + _441;
+                    precise float3 _65 = color * _64;
+                    precise float _66 = parameters._m2._m4 * 0.00999999977648258209228515625f;
+                    float3 _442 = _66.xxx;
+                    precise float3 _67 = _65 + _442;
+                    float3 _443 = parameters._m2._m2.xxx;
+                    precise float3 _68 = _62 + _443;
+                    precise float3 _69 = color * _68;
+                    precise float _70 = parameters._m2._m4 * 0.300000011920928955078125f;
+                    float3 _444 = _70.xxx;
+                    precise float3 _71 = _69 + _444;
+                    precise float3 _72 = _67 / _71;
+                    precise float3 _73 = _72 - 0.0333333313465118408203125f.xxx;
+                    float3 _445 = parameters._m2._m0.xxx;
+                    precise float3 _74 = _445 * parameters._m2._m1;
+                    precise float3 _75 = _74 + _441;
+                    precise float3 _76 = _445 * _75;
+                    precise float3 _77 = _76 + _442;
+                    precise float3 _78 = _74 + _443;
+                    precise float3 _79 = _445 * _78;
+                    precise float3 _80 = _79 + _444;
+                    precise float3 _81 = _77 / _80;
+                    precise float3 _82 = _81 - 0.0333333313465118408203125f.xxx;
+                    precise float3 _61 = _73 / _82;
+                    precise float3 _83 = mul(float3x3(float3(0.59719002246856689453125f, 0.354579985141754150390625f, 0.048229999840259552001953125f), float3(0.075999997556209564208984375f, 0.908339977264404296875f, 0.0156599991023540496826171875f), float3(0.0284000001847743988037109375f, 0.13382999598979949951171875f, 0.837769985198974609375f)), color);
+                    precise float3 _85 = _83 + 0.02457859925925731658935546875f.xxx;
+                    precise float3 _86 = _83 * _85;
+                    precise float3 _87 = _86 - 9.0537003416102379560470581054688e-05f.xxx;
+                    precise float3 _88 = _83 * 0.98372900485992431640625f;
+                    precise float3 _89 = _88 + 0.4329510033130645751953125f.xxx;
+                    precise float3 _90 = _83 * _89;
+                    precise float3 _91 = _90 + 0.23808099329471588134765625f.xxx;
+                    precise float3 _92 = _87 / _91;
+                    _513 = lerp(clamp(_61, 0.0f.xxx, 1.0f.xxx), clamp(mul(float3x3(float3(1.60475003719329833984375f, -0.5310800075531005859375f, -0.0736699998378753662109375f), float3(-0.10208000242710113525390625f, 1.108129978179931640625f, -0.00604999996721744537353515625f), float3(-0.00326999998651444911956787109375f, -0.07276000082492828369140625f, 1.0760200023651123046875f)), _92), 0.0f.xxx, 1.0f.xxx), clamp(_59, 0.0f, 1.0f).xxx);
+                    break;
+                }
+                default:
+                {
+                    _513 = color;
+                    break;
+                }
+            }
+    return _513;
+}
 
 uint2 spvTextureSize(Texture2D<float4> Tex, uint Level, out uint Param)
 {
@@ -252,251 +421,59 @@ void comp_main()
             _410 = _393;
         }
         float3 _514;
-        if ((_4_m0 & 64u) != 0u)
+        bool emulate_sdr = RENODX_TONE_MAP_TYPE != 0.0f
+            && (RENODX_TONE_MAP_HUE_SHIFT != 0.0f || RENODX_PER_CHANNEL_BLOWOUT_RESTORATION != 0.0f);
+        if (RENODX_TONE_MAP_TYPE != 0.0f && !emulate_sdr)
         {
-            _31 _417;
-            _417._m0 = _4_m13._m0;
-            _417._m1._m0 = _4_m13._m1._m0;
-            _417._m1._m1 = _4_m13._m1._m1;
-            _417._m1._m2 = _4_m13._m1._m2;
-            _417._m1._m3 = _4_m13._m1._m3;
-            _417._m1._m4 = _4_m13._m1._m4;
-            _417._m1._m5 = _4_m13._m1._m5;
-            _417._m2._m0 = _4_m13._m2._m0;
-            _417._m2._m1 = _4_m13._m2._m1;
-            _417._m2._m2 = _4_m13._m2._m2;
-            _417._m2._m3 = _4_m13._m2._m3;
-            _417._m2._m4 = _4_m13._m2._m4;
-            _417._m2._m5 = _4_m13._m2._m5;
-            _417._m2._m6 = _4_m13._m2._m6;
-            _417._m2._m7 = _4_m13._m2._m7;
-            _417._m3._m0 = _4_m13._m3._m0;
-            _417._m3._m1 = _4_m13._m3._m1;
-            _417._m3._m2 = _4_m13._m3._m2;
-            _417._m3._m3 = _4_m13._m3._m3;
-            float3 _513;
-            switch (_417._m0)
-            {
-                case 1:
-                {
-                    precise float _162 = 256.0f * 65536.0f;
-                    precise float _163 = 1.0f / _162;
-                    float _500 = min(max(max(max(_410.x, _410.y), _410.z), _163), _417._m1._m2);
-                    precise float3 _164 = _410 / _500.xxx;
-                    float _503 = pow(_500, _417._m1._m0.x);
-                    precise float _165 = pow(_503, _417._m1._m0.y) * _417._m1._m0.z;
-                    precise float _166 = _165 + _417._m1._m0.w;
-                    precise float _167 = _503 / _166;
-                    precise float3 _168 = pow(lerp(pow(_164, _417._m1._m1), 1.0f.xxx, pow(_167.xxx, _417._m1._m3)), _417._m1._m4) * _167;
-                    _513 = _168;
-                    break;
-                }
-                case 2:
-                {
-                    float _457 = log2(0.00017578000552020967006683349609375f);
-                    float _458 = log2(16.2917003631591796875f);
-                    float3 _460 = _457.xxx;
-                    precise float3 _126 = clamp(log2(mul(float3x3(float3(0.842479050159454345703125f, 0.0423282422125339508056640625f, 0.0423756539821624755859375f), float3(0.0784336030483245849609375f, 0.87846863269805908203125f, 0.0784336030483245849609375f), float3(0.079223744571208953857421875f, 0.07916612923145294189453125f, 0.8791429996490478515625f)), _410)), _460, _458.xxx) - _460;
-                    precise float _127 = _458 - _457;
-                    precise float3 _128 = _126 / _127.xxx;
-                    precise float3 _129 = _128 * _128;
-                    precise float3 _130 = _129 * _129;
-                    precise float3 _131 = _130 * 15.5f;
-                    precise float3 _132 = _131 * _129;
-                    precise float3 _133 = _130 * 40.1399993896484375f;
-                    precise float3 _134 = _133 * _128;
-                    precise float3 _135 = _132 - _134;
-                    precise float3 _136 = _130 * 31.95999908447265625f;
-                    precise float3 _137 = _135 + _136;
-                    precise float3 _138 = _129 * 6.868000030517578125f;
-                    precise float3 _139 = _138 * _128;
-                    precise float3 _140 = _137 - _139;
-                    precise float3 _141 = _129 * 0.4298000037670135498046875f;
-                    precise float3 _142 = _140 + _141;
-                    precise float3 _143 = _128 * 0.119099996984004974365234375f;
-                    precise float3 _144 = _142 + _143;
-                    precise float3 _145 = _144 - 0.002319999970495700836181640625f.xxx;
-                    precise float3 _147 = _145 * 1.0f.xxx;
-                    precise float3 _148 = _147 + 0.0f.xxx;
-                    float3 _465 = dot(_145, float3(0.2125999927520751953125f, 0.715200006961822509765625f, 0.072200000286102294921875f)).xxx;
-                    precise float3 _149 = pow(_148, 1.14999997615814208984375f.xxx) - _465;
-                    precise float3 _150 = _149 * 1.2000000476837158203125f;
-                    precise float3 _151 = _465 + _150;
-                    precise float3 _152 = mul(float3x3(float3(1.19687902927398681640625f, -0.0528968535363674163818359375f, -0.0529716350138187408447265625f), float3(-0.0980208814144134521484375f, 1.1519031524658203125f, -0.098043449223041534423828125f), float3(-0.099029742181301116943359375f, -0.098961174488067626953125f, 1.1510736942291259765625f)), _151);
-                    float _466 = _152.x;
-                    float _474;
-                    do
-                    {
-                        if (_466 <= 0.040449999272823333740234375f)
-                        {
-                            precise float _155 = _466 / 12.9200000762939453125f;
-                            _474 = _155;
-                            break;
-                        }
-                        else
-                        {
-                            precise float _153 = _466 + 0.054999999701976776123046875f;
-                            precise float _154 = _153 / 1.05499994754791259765625f;
-                            _474 = pow(_154, 2.400000095367431640625f);
-                            break;
-                        }
-                        break; // unreachable workaround
-                    } while(false);
-                    float _475 = _152.y;
-                    float _483;
-                    do
-                    {
-                        if (_475 <= 0.040449999272823333740234375f)
-                        {
-                            precise float _158 = _475 / 12.9200000762939453125f;
-                            _483 = _158;
-                            break;
-                        }
-                        else
-                        {
-                            precise float _156 = _475 + 0.054999999701976776123046875f;
-                            precise float _157 = _156 / 1.05499994754791259765625f;
-                            _483 = pow(_157, 2.400000095367431640625f);
-                            break;
-                        }
-                        break; // unreachable workaround
-                    } while(false);
-                    float _484 = _152.z;
-                    float _492;
-                    do
-                    {
-                        if (_484 <= 0.040449999272823333740234375f)
-                        {
-                            precise float _161 = _484 / 12.9200000762939453125f;
-                            _492 = _161;
-                            break;
-                        }
-                        else
-                        {
-                            precise float _159 = _484 + 0.054999999701976776123046875f;
-                            precise float _160 = _159 / 1.05499994754791259765625f;
-                            _492 = pow(_160, 2.400000095367431640625f);
-                            break;
-                        }
-                        break; // unreachable workaround
-                    } while(false);
-                    _513 = float3(_474, _483, _492);
-                    break;
-                }
-                case 3:
-                {
-                    precise float3 _115 = mul(float3x3(float3(0.59719002246856689453125f, 0.354579985141754150390625f, 0.048229999840259552001953125f), float3(0.075999997556209564208984375f, 0.908339977264404296875f, 0.0156599991023540496826171875f), float3(0.0284000001847743988037109375f, 0.13382999598979949951171875f, 0.837769985198974609375f)), _410);
-                    precise float3 _117 = _115 + 0.02457859925925731658935546875f.xxx;
-                    precise float3 _118 = _115 * _117;
-                    precise float3 _119 = _118 - 9.0537003416102379560470581054688e-05f.xxx;
-                    precise float3 _120 = _115 * 0.98372900485992431640625f;
-                    precise float3 _121 = _120 + 0.4329510033130645751953125f.xxx;
-                    precise float3 _122 = _115 * _121;
-                    precise float3 _123 = _122 + 0.23808099329471588134765625f.xxx;
-                    precise float3 _124 = _119 / _123;
-                    _513 = clamp(mul(float3x3(float3(1.60475003719329833984375f, -0.5310800075531005859375f, -0.0736699998378753662109375f), float3(-0.10208000242710113525390625f, 1.108129978179931640625f, -0.00604999996721744537353515625f), float3(-0.00326999998651444911956787109375f, -0.07276000082492828369140625f, 1.0760200023651123046875f)), _124), 0.0f.xxx, 1.0f.xxx);
-                    break;
-                }
-                case 4:
-                {
-                    precise float3 _94 = _410 * _417._m2._m1;
-                    precise float _95 = _417._m2._m3 * _417._m2._m2;
-                    float3 _450 = _95.xxx;
-                    precise float3 _96 = _94 + _450;
-                    precise float3 _97 = _410 * _96;
-                    precise float _98 = _417._m2._m4 * 0.00999999977648258209228515625f;
-                    float3 _451 = _98.xxx;
-                    precise float3 _99 = _97 + _451;
-                    float3 _452 = _417._m2._m2.xxx;
-                    precise float3 _100 = _94 + _452;
-                    precise float3 _101 = _410 * _100;
-                    precise float _102 = _417._m2._m4 * 0.300000011920928955078125f;
-                    float3 _453 = _102.xxx;
-                    precise float3 _103 = _101 + _453;
-                    precise float3 _104 = _99 / _103;
-                    precise float3 _105 = _104 - 0.0333333313465118408203125f.xxx;
-                    float3 _454 = _417._m2._m0.xxx;
-                    precise float3 _106 = _454 * _417._m2._m1;
-                    precise float3 _107 = _106 + _450;
-                    precise float3 _108 = _454 * _107;
-                    precise float3 _109 = _108 + _451;
-                    precise float3 _110 = _106 + _452;
-                    precise float3 _111 = _454 * _110;
-                    precise float3 _112 = _111 + _453;
-                    precise float3 _113 = _109 / _112;
-                    precise float3 _114 = _113 - 0.0333333313465118408203125f.xxx;
-                    precise float3 _93 = _105 / _114;
-                    _513 = clamp(_93, 0.0f.xxx, 1.0f.xxx);
-                    break;
-                }
-                case 5:
-                {
-                    precise float _59 = dot(_410, float3(0.2125000059604644775390625f, 0.7153999805450439453125f, 0.07209999859333038330078125f)) * _417._m3._m0;
-                    precise float3 _62 = _410 * _417._m2._m1;
-                    precise float _63 = _417._m2._m3 * _417._m2._m2;
-                    float3 _441 = _63.xxx;
-                    precise float3 _64 = _62 + _441;
-                    precise float3 _65 = _410 * _64;
-                    precise float _66 = _417._m2._m4 * 0.00999999977648258209228515625f;
-                    float3 _442 = _66.xxx;
-                    precise float3 _67 = _65 + _442;
-                    float3 _443 = _417._m2._m2.xxx;
-                    precise float3 _68 = _62 + _443;
-                    precise float3 _69 = _410 * _68;
-                    precise float _70 = _417._m2._m4 * 0.300000011920928955078125f;
-                    float3 _444 = _70.xxx;
-                    precise float3 _71 = _69 + _444;
-                    precise float3 _72 = _67 / _71;
-                    precise float3 _73 = _72 - 0.0333333313465118408203125f.xxx;
-                    float3 _445 = _417._m2._m0.xxx;
-                    precise float3 _74 = _445 * _417._m2._m1;
-                    precise float3 _75 = _74 + _441;
-                    precise float3 _76 = _445 * _75;
-                    precise float3 _77 = _76 + _442;
-                    precise float3 _78 = _74 + _443;
-                    precise float3 _79 = _445 * _78;
-                    precise float3 _80 = _79 + _444;
-                    precise float3 _81 = _77 / _80;
-                    precise float3 _82 = _81 - 0.0333333313465118408203125f.xxx;
-                    precise float3 _61 = _73 / _82;
-                    precise float3 _83 = mul(float3x3(float3(0.59719002246856689453125f, 0.354579985141754150390625f, 0.048229999840259552001953125f), float3(0.075999997556209564208984375f, 0.908339977264404296875f, 0.0156599991023540496826171875f), float3(0.0284000001847743988037109375f, 0.13382999598979949951171875f, 0.837769985198974609375f)), _410);
-                    precise float3 _85 = _83 + 0.02457859925925731658935546875f.xxx;
-                    precise float3 _86 = _83 * _85;
-                    precise float3 _87 = _86 - 9.0537003416102379560470581054688e-05f.xxx;
-                    precise float3 _88 = _83 * 0.98372900485992431640625f;
-                    precise float3 _89 = _88 + 0.4329510033130645751953125f.xxx;
-                    precise float3 _90 = _83 * _89;
-                    precise float3 _91 = _90 + 0.23808099329471588134765625f.xxx;
-                    precise float3 _92 = _87 / _91;
-                    _513 = lerp(clamp(_61, 0.0f.xxx, 1.0f.xxx), clamp(mul(float3x3(float3(1.60475003719329833984375f, -0.5310800075531005859375f, -0.0736699998378753662109375f), float3(-0.10208000242710113525390625f, 1.108129978179931640625f, -0.00604999996721744537353515625f), float3(-0.00326999998651444911956787109375f, -0.07276000082492828369140625f, 1.0760200023651123046875f)), _92), 0.0f.xxx, 1.0f.xxx), clamp(_59, 0.0f, 1.0f).xxx);
-                    break;
-                }
-                default:
-                {
-                    _513 = _410;
-                    break;
-                }
-            }
-            _514 = _513;
+            _514 = _410;
+        }
+        else if ((_4_m0 & 64u) != 0u)
+        {
+            _514 = ApplyVanillaToneMap(_410, _4_m13);
         }
         else
         {
             _514 = _410;
         }
+        // Use the original SDR result as the color reference.
+        float3 sdr_reference = _514;
+        if (emulate_sdr && (_4_m0 & 4u) != 0u)
+        {
+            float3 reference_log = log2(sdr_reference * _4_m1 * 5.555555820465087890625f
+                + 0.04799599945545196533203125f.xxx)
+                * (0.24416099488735198974609375f / log2(10.0f)) + 0.3860360085964202880859375f.xxx;
+            sdr_reference = _8.SampleLevel(_11, _4_m9 + reference_log * _4_m10, 0.0f).xyz;
+        }
+        sdr_reference = saturate(sdr_reference);
+        if (RENODX_TONE_MAP_TYPE != 0.0f) _514 = ApplySceneToneMap(_410);
         float3 _533;
         if ((_4_m0 & 4u) != 0u)
         {
-            precise float3 _41 = _514 * _4_m1;
-            precise float _169 = 0.24416099488735198974609375f / log2(10.0f);
-            precise float3 _170 = _41 * 5.555555820465087890625f;
-            precise float3 _171 = _170 + 0.04799599945545196533203125f.xxx;
-            precise float3 _172 = log2(_171) * _169;
-            precise float3 _173 = _172 + 0.3860360085964202880859375f.xxx;
-            precise float3 _174 = _173 * _4_m10;
-            precise float3 _175 = _4_m9 + _174;
-            _533 = (RENODX_TONE_MAP_TYPE != 0.0f && RENODX_OUTPUT_ENCODING >= 4.0f)
-                ? max(_8.SampleLevel(_11, _175, 0.0f).xyz, 0.0f.xxx)
-                : clamp(_8.SampleLevel(_11, _175, 0.0f).xyz, 0.0f.xxx, 1.0f.xxx);
+            if (RENODX_TONE_MAP_TYPE != 0.0f && RENODX_COLOR_GRADE_STRENGTH == 0.0f)
+            {
+                _533 = _514;
+            }
+            else
+            {
+                // Sample an SDR copy while retaining the full HDR color.
+                float lut_scale = RENODX_TONE_MAP_TYPE != 0.0f
+                    ? max(1.0f, renodx::math::Max(_514)) : 1.0f;
+                float3 lut_input = RENODX_TONE_MAP_TYPE != 0.0f ? GetSceneLutInput(_514, lut_scale) : _514;
+                precise float3 _41 = lut_input * _4_m1;
+                precise float _169 = 0.24416099488735198974609375f / log2(10.0f);
+                precise float3 _170 = _41 * 5.555555820465087890625f;
+                precise float3 _171 = _170 + 0.04799599945545196533203125f.xxx;
+                precise float3 _172 = log2(_171) * _169;
+                precise float3 _173 = _172 + 0.3860360085964202880859375f.xxx;
+                precise float3 _174 = _173 * _4_m10;
+                precise float3 _175 = _4_m9 + _174;
+                _533 = _8.SampleLevel(_11, _175, 0.0f).xyz;
+                if (RENODX_TONE_MAP_TYPE == 0.0f) _533 = saturate(_533);
+                if (RENODX_TONE_MAP_TYPE != 0.0f)
+                {
+                    _533 = ApplySceneLutGrade(_514, lut_input, _533, lut_scale);
+                }
+            }
         }
         else
         {
@@ -504,7 +481,7 @@ void comp_main()
         }
         if (RENODX_TONE_MAP_TYPE != 0.0f)
         {
-            _533 = HDRGRADE(_410, _533, _514);
+            _533 = ApplySceneReferenceGrading(_533, sdr_reference);
         }
         if (CUSTOM_VIGNETTE_STRENGTH != 0.0f)
         {

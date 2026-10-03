@@ -119,7 +119,6 @@ PushData gPush;
 #define CUSTOM_BLOOM_SATURATION                 shader_injection.fx_bloom_saturation
 #define CUSTOM_BLOOM_SPREAD                      shader_injection.fx_bloom_spread
 
-#define RENODX_RENO_DRT_TONE_MAP_METHOD      renodx::tonemap::renodrt::config::tone_map_method::NEUTWO
 
 #include "../../shaders/renodx.hlsl"
 
