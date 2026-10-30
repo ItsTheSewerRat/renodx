@@ -1,0 +1,472 @@
+/*
+ * Copyright (C) 2026
+ * SPDX-License-Identifier: MIT
+ */
+#define ImTextureID ImU64
+#include <embed/shaders.h>
+#include <atomic>
+#include <deps/imgui/imgui.h>
+#include <include/reshade.hpp>
+#include <winver.h>
+#include "../../mods/shader.hpp"
+#include "../../templates/settings.hpp"
+#include "../../utils/settings.hpp"
+#include "./shader_layout.hpp"
+#include "./shared.h"
+#include "./menu.hpp"
+#include "./effect_brightness.hpp"
+
+namespace {
+ShaderInjectData shader_injection = {};
+float effect_brightness_percent = 100.0f;
+
+// The game owns HDR output and metadata.
+void OnInitSwapchain(reshade::api::swapchain* swapchain, bool) {
+  shader_injection.output_encoding = swapchain->get_color_space() == reshade::api::color_space::hdr10_st2084 ? 4.0f : 0.0f;
+  enshrouded::menu::native_hdr.store(shader_injection.output_encoding == 4.0f, std::memory_order_relaxed);
+}
+renodx::mods::shader::CustomShaders custom_shaders = {
+    CustomShaderEntry(0xD6FA14B2),
+    CustomShaderEntry(0x31AB7B38),
+    CustomShaderEntry(0x46D6F7FE),
+    CustomShaderEntry(0x97B34393),
+    CustomShaderEntry(0x50210754),
+    CustomShaderEntry(0xB18C72F1),
+    CustomShaderEntry(0xB9F91456),
+    CustomShaderEntry(0xCA3B7AFA),
+    CustomShaderEntry(0xEB1EF8CF),
+    CustomShaderEntry(0x4BEF2D73),
+};
+
+void OnPresent(reshade::api::command_queue* queue, reshade::api::swapchain* swapchain,
+               const reshade::api::rect*, const reshade::api::rect*, uint32_t,
+               const reshade::api::rect*) {
+  OnInitSwapchain(swapchain, false);
+  if (!renodx::utils::settings::IsPresetOff() && shader_injection.output_encoding == 4.0f) {
+    enshrouded::effects::Update(queue, custom_shaders);
+  }
+}
+
+renodx::utils::settings::Settings settings = [] {
+  auto default_settings = renodx::templates::settings::CreateDefaultSettings({
+      {"ToneMapType", &shader_injection.tone_map_type},
+      {"ToneMapPeakNits", &shader_injection.peak_white_nits},
+      {"ToneMapGameNits", &shader_injection.diffuse_white_nits},
+      {"ToneMapUINits", &shader_injection.graphics_white_nits},
+      {"ColorGradeExposure", &shader_injection.tone_map_exposure},
+      {"ColorGradeHighlights", &shader_injection.tone_map_highlights},
+      {"ColorGradeShadows", &shader_injection.tone_map_shadows},
+      {"ColorGradeContrast", &shader_injection.tone_map_contrast},
+      {"ColorGradeSaturation", &shader_injection.tone_map_saturation},
+      {"ColorGradeHighlightSaturation", &shader_injection.tone_map_highlight_saturation},
+      {"ColorGradeBlowout", &shader_injection.tone_map_dechroma},
+      {"ColorGradeFlare", &shader_injection.tone_map_flare},
+  });
+
+  for (auto* setting : default_settings) {
+    if (setting->key != "SettingsMode") setting->is_enabled = []() { return !renodx::utils::settings::IsPresetOff(); };
+    if (setting->key == "ToneMapType") {
+      setting->labels = {"Vanilla", "PsychoV31"};
+      setting->default_value = 1.0f;
+      setting->parse = [](float value) { return value == 0.0f ? 0.0f : 1.0f; };
+      setting->is_visible = []() { return true; };
+      setting->tooltip = "Selects the tone mapper. Requires native HDR.";
+    } else if (setting->key == "ToneMapPeakNits") {
+      setting->default_value = 1000.0f;
+      setting->can_reset = true;
+      setting->tooltip = "Sets the value of peak white in nits.";
+    } else if (setting->key == "ColorGradeBlowout") {
+      setting->is_enabled = []() { return !renodx::utils::settings::IsPresetOff(); };
+      setting->label = "Dechroma";
+      setting->tooltip = "Controls highlight desaturation due to overexposure.";
+    } else if (setting->key == "ColorGradeContrast") {
+      setting->parse = [](float value) {
+        return value * 0.02f;
+      };
+    } else if (setting->key == "ColorGradeHighlightSaturation") {
+      setting->is_enabled = []() { return !renodx::utils::settings::IsPresetOff(); };
+      setting->tooltip = "Adds or removes highlight color.";
+    } else if (setting->key == "ColorGradeFlare") {
+      setting->is_enabled = []() { return !renodx::utils::settings::IsPresetOff(); };
+    }
+  }
+
+  auto color_grading_start = default_settings.begin();
+  while (color_grading_start != default_settings.end()
+         && (*color_grading_start)->section != "Color Grading") {
+    ++color_grading_start;
+  }
+
+  default_settings.insert(
+      color_grading_start,
+      {
+          new renodx::utils::settings::Setting{
+              .key = "SceneGammaCorrection",
+              .binding = &shader_injection.gamma_correction,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 1.0f,
+              .label = "Scene EOTF",
+              .section = "Tone Mapping",
+              .tooltip = "Emulates a display EOTF.",
+              .labels = {"Off", "2.2"},
+              .is_enabled = []() { return !renodx::utils::settings::IsPresetOff(); },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "UIGammaCorrection",
+              .binding = &shader_injection.swap_chain_gamma_correction,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 1.0f,
+              .label = "UI EOTF",
+              .section = "Tone Mapping",
+              .tooltip = "Adjusts gamma for menus and HUD elements.",
+              .labels = {"Off", "2.2"},
+              .is_enabled = []() { return !renodx::utils::settings::IsPresetOff(); },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "ToneMapHueShift",
+              .binding = &shader_injection.tone_map_hue_shift,
+              .default_value = 0.0f,
+              .label = "Hue Shift",
+              .section = "Tone Mapping",
+              .tooltip = "Hue-shift emulation strength.",
+              .max = 100.0f,
+              .is_enabled = []() { return !renodx::utils::settings::IsPresetOff(); },
+              .parse = [](float value) { return value * 0.01f; },
+              .is_visible = []() { return renodx::templates::settings::current_settings_mode >= 1.0f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "ToneMapPerChannelBlowout",
+              .binding = &shader_injection.per_channel_blowout_restoration,
+              .default_value = 0.0f,
+              .label = "Per Channel Blowout",
+              .section = "Tone Mapping",
+              .tooltip = "Per Channel Blowout strength.",
+              .max = 100.0f,
+              .is_enabled = []() { return !renodx::utils::settings::IsPresetOff(); },
+              .parse = [](float value) { return value * 0.01f; },
+              .is_visible = []() { return renodx::templates::settings::current_settings_mode >= 1.0f; },
+          },
+      });
+
+  default_settings.push_back(
+      new renodx::utils::settings::Setting{
+          .key = "ColorGradeScene",
+          .binding = &shader_injection.color_grade_strength,
+          .default_value = 100.0f,
+          .label = "Scene Grading",
+          .section = "Color Grading",
+          .max = 100.0f,
+          .is_enabled = []() { return !renodx::utils::settings::IsPresetOff(); },
+          .parse = [](float value) {
+            shader_injection.color_grade_lightness = value * 0.01f;
+            return value * 0.01f;
+          },
+      });
+
+  default_settings.insert(
+      default_settings.end(),
+      {
+          new renodx::utils::settings::Setting{
+              .key = "FxEffectBrightness",
+              .binding = &effect_brightness_percent,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 100.0f,
+              .label = "Effect Brightness (Experimental)",
+              .section = "Effects",
+              .tooltip = "Brightens supported unlit particles. 100% is native.",
+              .min = 100.0f,
+              .max = 400.0f,
+              .format = "%d%%",
+              .is_enabled = []() { return !renodx::utils::settings::IsPresetOff() && shader_injection.output_encoding == 4.0f; },
+              .parse = [](float value) {
+                enshrouded::effects::requested_percent.store(static_cast<int>(std::clamp(value, 100.0f, 400.0f)), std::memory_order_relaxed);
+                return value;
+              },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxRCASSharpening",
+              .binding = &shader_injection.fx_rcas_sharpening,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 0.0f,
+              .label = "FSR RCAS Sharpening",
+              .section = "Effects",
+              .tooltip = "Sharpens scene details.",
+              .labels = {"Off", "On"},
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxRCASAmount",
+              .binding = &shader_injection.fx_rcas_amount,
+              .default_value = 50.0f,
+              .label = "Sharpening Strength",
+              .section = "Effects",
+              .tooltip = "Adjusts RCAS sharpening strength.",
+              .max = 100.0f,
+              .is_enabled = []() { return shader_injection.fx_rcas_sharpening >= 1.0f; },
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxSkipNativeDither",
+              .binding = &shader_injection.fx_skip_native_dither,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 0.0f,
+              .label = "Skip Native Dither",
+              .section = "Effects",
+              .tooltip = "Removes native dither noise.",
+              .labels = {"Off", "On"},
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxGrainStrength",
+              .binding = &shader_injection.fx_grain_strength,
+              .default_value = 0.0f,
+              .label = "Film Grain",
+              .section = "Effects",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxVignetteStrength",
+              .binding = &shader_injection.fx_vignette_strength,
+              .default_value = 0.0f,
+              .label = "Vignette Strength",
+              .section = "Effects",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxChromaticAberration",
+              .binding = &shader_injection.fx_chromatic_aberration,
+              .default_value = 0.0f,
+              .label = "Chromatic Aberration",
+              .section = "Effects",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxBloomMode",
+              .binding = &shader_injection.fx_bloom_mode,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 0.0f,
+              .label = "Bloom Mode",
+              .section = "Effects",
+              .tooltip = "Selects bloom and black suppression.",
+              .labels = {"Vanilla", "Vanilla + Black Suppression", "Custom"},
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxBloomBlackRetention",
+              .binding = &shader_injection.fx_bloom_black_retention,
+              .default_value = 0.0f,
+              .label = "Black Bloom Retention",
+              .section = "Effects",
+              .tooltip = "Bloom retained on black pixels.",
+              .min = 0.0f,
+              .max = 100.0f,
+              .format = "%.0f%%",
+              .is_enabled = []() { return shader_injection.fx_bloom_mode == 1.0f; },
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxBloomStrength",
+              .binding = &shader_injection.fx_bloom_strength,
+              .default_value = 50.0f,
+              .label = "Bloom Strength",
+              .section = "Effects",
+              .tooltip = "Adjusts bloom intensity.",
+              .max = 100.0f,
+              .parse = [](float value) { return value * 0.02f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxBloomSpread",
+              .binding = &shader_injection.fx_bloom_spread,
+              .default_value = 35.0f,
+              .label = "Bloom Spread",
+              .section = "Effects",
+              .tooltip = "Adjusts how far the glow spreads.",
+              .max = 100.0f,
+              .is_enabled = []() { return shader_injection.fx_bloom_mode >= 2.0f; },
+              .parse = [](float value) { return value * 0.01f; },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "FxBloomSaturation",
+              .binding = &shader_injection.fx_bloom_saturation,
+              .default_value = 100.0f,
+              .label = "Bloom Saturation",
+              .section = "Effects",
+              .tooltip = "Adjusts the glow's color intensity.",
+              .max = 300.0f,
+              .is_enabled = []() { return shader_injection.fx_bloom_mode >= 2.0f; },
+              .parse = [](float value) { return value * 0.01f; },
+          },
+      });
+
+  return default_settings;
+}();
+
+void OnPresetOff() {
+  renodx::utils::settings::UpdateSettings({
+      {"ToneMapType", 0.0f},
+      {"ToneMapPeakNits", 1000.0f},
+      {"ToneMapGameNits", 203.0f},
+      {"ToneMapUINits", 203.0f},
+      {"ColorGradeExposure", 1.0f},
+      {"ColorGradeHighlights", 50.0f},
+      {"ColorGradeShadows", 50.0f},
+      {"ColorGradeContrast", 50.0f},
+      {"ColorGradeSaturation", 50.0f},
+      {"ColorGradeHighlightSaturation", 50.0f},
+      {"ColorGradeBlowout", 0.0f},
+      {"ColorGradeFlare", 0.0f},
+      {"ColorGradeScene", 100.0f},
+      {"ToneMapHueShift", 0.0f},
+      {"ToneMapPerChannelBlowout", 0.0f},
+      {"SceneGammaCorrection", 0.0f},
+      {"UIGammaCorrection", 0.0f},
+      {"FxRCASSharpening", 0.0f},
+      {"FxEffectBrightness", 100.0f},
+      {"FxRCASAmount", 50.0f},
+      {"FxGrainStrength", 0.0f},
+      {"FxSkipNativeDither", 0.0f},
+      {"FxVignetteStrength", 0.0f},
+      {"FxChromaticAberration", 0.0f},
+      {"FxBloomMode", 0.0f},
+      {"FxBloomBlackRetention", 0.0f},
+      {"FxBloomStrength", 50.0f},
+      {"FxBloomSpread", 35.0f},
+      {"FxBloomSaturation", 100.0f},
+  });
+}
+
+void OnPresetChanged() {
+  reshade::set_config_value(nullptr, renodx::utils::settings::global_name.c_str(),
+                            "SelectedPreset", renodx::utils::settings::preset_index);
+}
+
+bool initialized = false;
+
+}  // namespace
+
+extern "C" __declspec(dllexport) constexpr const char* NAME = "RenoDX Enshrouded";
+extern "C" __declspec(dllexport) constexpr const char* DESCRIPTION = "RenoDX for Enshrouded";
+
+BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
+  switch (fdw_reason) {
+    case DLL_PROCESS_ATTACH:
+      if (!reshade::register_addon(h_module)) return FALSE;
+
+      if (!initialized) {
+        shader_injection.graphics_white_nits = 203.0f;
+        shader_injection.gamma_correction = 1.0f;
+        shader_injection.swap_chain_gamma_correction = 1.0f;
+        shader_injection.fx_rcas_amount = 0.5f;
+        shader_injection.fx_bloom_mode = 0.0f;
+        shader_injection.fx_bloom_strength = 1.0f;
+        shader_injection.fx_bloom_spread = 0.35f;
+        shader_injection.fx_bloom_saturation = 1.0f;
+
+        renodx::mods::shader::force_pipeline_cloning = true;
+        renodx::mods::shader::allow_multiple_push_constants = true;
+        renodx::mods::shader::on_create_pipeline_layout = [](reshade::api::device* device, auto params) {
+          return device->get_api() == reshade::api::device_api::vulkan
+                 && enshrouded::IsShaderInjectionLayout(params);
+        };
+        renodx::mods::shader::on_init_pipeline_layout = [](reshade::api::device* device, auto, auto params) {
+          if (device->get_api() != reshade::api::device_api::vulkan || params.empty()) return false;
+          const auto& injection = params.back();
+          return injection.type == reshade::api::pipeline_layout_param_type::push_constants
+                 && injection.push_constants.binding == 0u
+                 && injection.push_constants.count == sizeof(ShaderInjectData) / sizeof(float)
+                 && enshrouded::IsShaderInjectionLayout(params.first(params.size() - 1u));
+        };
+        for (auto& [hash, shader] : custom_shaders) {
+          if (std::find(enshrouded::effects::SHADERS.begin(), enshrouded::effects::SHADERS.end(), hash)
+              != enshrouded::effects::SHADERS.end()) {
+            shader.on_inject = [](reshade::api::command_list*) { return false; };
+            shader.on_replace = [](reshade::api::command_list* cmd_list) {
+              if (renodx::utils::settings::IsPresetOff() || shader_injection.output_encoding != 4.0f
+                  || enshrouded::effects::requested_percent.load(std::memory_order_relaxed) == 100) return false;
+              const auto* data = cmd_list->get_device()->get_private_data<enshrouded::effects::DeviceData>();
+              return data != nullptr && data->applied_percent.load(std::memory_order_relaxed) != 100;
+            };
+            continue;
+          }
+          shader.on_replace = [hash](reshade::api::command_list* cmd_list) {
+            if (renodx::utils::settings::IsPresetOff() || shader_injection.output_encoding != 4.0f) return false;
+            auto* state = renodx::utils::shader::GetCurrentState(cmd_list);
+            if (state == nullptr) return false;
+            const auto* pipeline = state->stage_states[renodx::utils::shader::COMPUTE_INDEX].pipeline_details;
+            if (pipeline == nullptr || pipeline->injection_layout.handle == 0u || pipeline->injection_index == -1) {
+              static std::atomic_flag reported = {};
+              if (!reported.test_and_set(std::memory_order_relaxed)) {
+                renodx::utils::log::e("Enshrouded: native shader retained because its injection layout was not recognized; shader ",
+                                      renodx::utils::log::AsHex(hash));
+              }
+              return false;
+            }
+            return true;
+          };
+        }
+
+        reshade::register_event<reshade::addon_event::init_swapchain>(OnInitSwapchain);
+        reshade::register_event<reshade::addon_event::init_device>(enshrouded::effects::OnInitDevice);
+        reshade::register_event<reshade::addon_event::destroy_device>(enshrouded::effects::OnDestroyDevice);
+        reshade::register_event<reshade::addon_event::present>(OnPresent);
+
+        enshrouded::menu::Configure(&settings);
+        initialized = true;
+      }
+      break;
+
+    case DLL_PROCESS_DETACH:
+      reshade::unregister_overlay(renodx::utils::settings::overlay_title.c_str(), enshrouded::menu::Draw);
+      reshade::unregister_event<reshade::addon_event::init_swapchain>(OnInitSwapchain);
+      reshade::unregister_event<reshade::addon_event::init_device>(enshrouded::effects::OnInitDevice);
+      reshade::unregister_event<reshade::addon_event::destroy_device>(enshrouded::effects::OnDestroyDevice);
+      reshade::unregister_event<reshade::addon_event::present>(OnPresent);
+      renodx::mods::shader::Use(fdw_reason, custom_shaders, &shader_injection);
+      renodx::utils::settings::Use(fdw_reason, &settings, &OnPresetOff);
+
+      reshade::unregister_addon(h_module);
+      initialized = false;
+      return TRUE;
+  }
+
+  renodx::utils::settings::Use(fdw_reason, &settings, &OnPresetOff, &OnPresetChanged);
+  if (fdw_reason == DLL_PROCESS_ATTACH) {
+    // Restore the selected preset after the shared loader initializes slot 1.
+    int selected_preset = 1;
+    reshade::get_config_value(nullptr, renodx::utils::settings::global_name.c_str(),
+                              "SelectedPreset", selected_preset);
+    if (selected_preset < 0 || selected_preset > 3) selected_preset = 1;
+    renodx::utils::settings::preset_index = selected_preset;
+    if (selected_preset == 0) {
+      OnPresetOff();
+    } else if (selected_preset != 1) {
+      renodx::utils::settings::LoadSettings(renodx::utils::settings::GetCurrentPresetName());
+    }
+    reshade::unregister_overlay(renodx::utils::settings::overlay_title.c_str(), renodx::utils::settings::OnRegisterOverlay);
+    reshade::register_overlay(renodx::utils::settings::overlay_title.c_str(), enshrouded::menu::Draw);
+  }
+  renodx::mods::shader::Use(fdw_reason, custom_shaders, &shader_injection);
+  return TRUE;
+}
+
+extern "C" __declspec(dllexport) bool AddonInit(HMODULE addon_module, HMODULE reshade_module) {
+  if (initialized) return true;
+  // Seed both SDK handles before registration and any other ReShade calls.
+  if (reshade::internal::get_current_module_handle(addon_module) != addon_module
+      || reshade::internal::get_reshade_module_handle(reshade_module) != reshade_module) {
+    const auto log = reinterpret_cast<void (*)(void*, int, const char*)>(GetProcAddress(reshade_module, "ReShadeLogMessage"));
+    if (log != nullptr) log(addon_module, 1, "Enshrouded: ReShade SDK module handles do not match the initialization handles.");
+    return false;
+  }
+  return InitializeAddon(addon_module, DLL_PROCESS_ATTACH) != FALSE;
+}
+
+extern "C" __declspec(dllexport) void AddonUninit(HMODULE addon_module, HMODULE) {
+  if (initialized) InitializeAddon(addon_module, DLL_PROCESS_DETACH);
+}
+
+BOOL APIENTRY DllMain(HMODULE h_module, DWORD reason, LPVOID) {
+  if (reason == DLL_PROCESS_ATTACH) reshade::internal::get_current_module_handle(h_module);
+  if (reason == DLL_PROCESS_DETACH && initialized) InitializeAddon(h_module, reason);
+  return TRUE;
+}

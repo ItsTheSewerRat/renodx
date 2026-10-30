@@ -1,0 +1,25 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/gh/clshortfuse/renodx/renodx-metadata-schema.json",
+  "id": "enshrouded",
+  "title": "Enshrouded",
+  "category": "game",
+  "mod_name": "RenoDX Enshrouded",
+  "maintainers": [
+    "ItsTheSewerRat"
+  ],
+  "support": "bespoke",
+  "status": "beta",
+  "deploy": {
+    "game_exe": "enshrouded.exe",
+    "process_name": "enshrouded.exe",
+    "api": "vulkan",
+    "architecture": [
+      "x64"
+    ],
+    "platform": "steam",
+    "steam_appid": 1203620,
+    "detection": {
+      "probe_process_by_name": true
+    }
+  }
+}
