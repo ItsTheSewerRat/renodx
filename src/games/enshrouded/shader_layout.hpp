@@ -11,13 +11,13 @@ namespace enshrouded {
 inline bool IsShaderInjectionLayout(std::span<const reshade::api::pipeline_layout_param> params) {
   using enum reshade::api::descriptor_type;
   constexpr auto unused = static_cast<reshade::api::descriptor_type>(~0u);
-  std::array<std::array<reshade::api::descriptor_type, 9>, 3> sets;
+  std::array<std::array<reshade::api::descriptor_type, 10>, 3> sets;
   for (auto& set : sets) set.fill(unused);
   if (params.empty() || params.size() > sets.size()) return false;
 
   for (size_t i = 0; i < params.size(); ++i) {
     // Read descriptor ranges while preserving ReShade's sampler metadata.
-    std::array<reshade::api::descriptor_range, 9> static_ranges;
+    std::array<reshade::api::descriptor_range, 10> static_ranges;
     std::span<const reshade::api::descriptor_range> ranges;
     switch (params[i].type) {
       case reshade::api::pipeline_layout_param_type::descriptor_table:
@@ -49,19 +49,20 @@ inline bool IsShaderInjectionLayout(std::span<const reshade::api::pipeline_layou
   }
 
   if (params.size() == 3u) {
-    // 0xC979715F: scene storage, local exposure, and temporal bloom history.
-    return sets[0] == std::array{constant_buffer, texture_unordered_access_view, sampler, unused, unused, unused, unused, unused, unused}
-           && sets[1] == std::array{constant_buffer, texture_shader_resource_view, unused, unused, unused, unused, unused, unused, unused}
-           && sets[2] == std::array{texture_shader_resource_view, texture_unordered_access_view, texture_unordered_access_view, unused, unused, unused, unused, unused, unused};
+    // 0xD6FA14B2: float scene storage, local exposure, sampled float history.
+    return sets[0] == std::array{constant_buffer, texture_unordered_access_view, sampler, unused, unused, unused, unused, unused, unused, unused}
+           && sets[1] == std::array{constant_buffer, texture_shader_resource_view, unused, unused, unused, unused, unused, unused, unused, unused}
+           && sets[2] == std::array{texture_shader_resource_view, texture_shader_resource_view, texture_unordered_access_view, sampler, unused, unused, unused, unused, unused, unused};
   }
   if (params.size() != 1u) return false;
-
-  // 0xFF161498 / 0xAE029AD6: bloom filters.
-  if (sets[0] == std::array{texture_shader_resource_view, sampler, unused, unused, unused, unused, unused, unused, unused}) return true;
-  // 0x73D56D6F / 0xAF3083DD: vertex parameters, pixel parameters, UI texture.
-  if (sets[0] == std::array{constant_buffer, constant_buffer, texture_shader_resource_view, sampler, unused, unused, unused, unused, unused}) return true;
-  // 0xCC58F899: scene composite; native binding 6 is unused by the replacement.
-  return sets[0] == std::array{constant_buffer, texture_shader_resource_view, texture_shader_resource_view, texture_shader_resource_view, texture_shader_resource_view, texture_shader_resource_view, shader_storage_buffer, texture_unordered_access_view, sampler};
+  // 0x46D6F7FE: native compute bloom accumulation.
+  if (sets[0] == std::array{constant_buffer, texture_shader_resource_view, texture_unordered_access_view, sampler, unused, unused, unused, unused, unused, unused}) return true;
+  // 0x97B34393: native scene/UI composite and PQ output.
+  if (sets[0] == std::array{constant_buffer, texture_shader_resource_view, texture_shader_resource_view, texture_unordered_access_view, sampler, unused, unused, unused, unused, unused}) return true;
+  // 0x31AB7B38: binding 8 moved to storage output and binding 9 to sampler.
+  sets[0][6] = unused;
+  sets[0][7] = unused;
+  return sets[0] == std::array{constant_buffer, texture_shader_resource_view, texture_shader_resource_view, texture_shader_resource_view, texture_shader_resource_view, texture_shader_resource_view, unused, unused, texture_unordered_access_view, sampler};
 }
 
 }  // namespace enshrouded

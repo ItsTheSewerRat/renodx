@@ -14,10 +14,9 @@ struct ShaderInjectData {
 
   float tone_map_saturation;
   float tone_map_highlight_saturation;
-  float tone_map_blowout;
+  float tone_map_dechroma;
   float tone_map_flare;
 
-  float eye_adaptation_strength;
   float gamma_correction;
   float swap_chain_gamma_correction;
   float output_encoding;
@@ -25,7 +24,6 @@ struct ShaderInjectData {
   float color_grade_strength;
   float tone_map_hue_shift;
   float per_channel_blowout_restoration;
-  float bloom_composite_strength;
 
   float fx_rcas_sharpening;
   float fx_rcas_amount;
@@ -38,7 +36,9 @@ struct ShaderInjectData {
 
   float fx_bloom_saturation;
   float fx_bloom_spread;
-  float extended_lut_available;
+  float color_grade_lightness;
+  float fx_skip_native_dither;
+  float fx_bloom_black_retention;
 
 };
 
@@ -57,26 +57,26 @@ static_assert(offsetof(ShaderInjectData, tone_map_shadows) == 24);
 static_assert(offsetof(ShaderInjectData, tone_map_contrast) == 28);
 static_assert(offsetof(ShaderInjectData, tone_map_saturation) == 32);
 static_assert(offsetof(ShaderInjectData, tone_map_highlight_saturation) == 36);
-static_assert(offsetof(ShaderInjectData, tone_map_blowout) == 40);
+static_assert(offsetof(ShaderInjectData, tone_map_dechroma) == 40);
 static_assert(offsetof(ShaderInjectData, tone_map_flare) == 44);
-static_assert(offsetof(ShaderInjectData, eye_adaptation_strength) == 48);
-static_assert(offsetof(ShaderInjectData, gamma_correction) == 52);
-static_assert(offsetof(ShaderInjectData, swap_chain_gamma_correction) == 56);
-static_assert(offsetof(ShaderInjectData, output_encoding) == 60);
-static_assert(offsetof(ShaderInjectData, color_grade_strength) == 64);
-static_assert(offsetof(ShaderInjectData, tone_map_hue_shift) == 68);
-static_assert(offsetof(ShaderInjectData, per_channel_blowout_restoration) == 72);
-static_assert(offsetof(ShaderInjectData, bloom_composite_strength) == 76);
-static_assert(offsetof(ShaderInjectData, fx_rcas_sharpening) == 80);
-static_assert(offsetof(ShaderInjectData, fx_rcas_amount) == 84);
-static_assert(offsetof(ShaderInjectData, fx_grain_strength) == 88);
-static_assert(offsetof(ShaderInjectData, fx_vignette_strength) == 92);
-static_assert(offsetof(ShaderInjectData, fx_chromatic_aberration) == 96);
-static_assert(offsetof(ShaderInjectData, fx_bloom_strength) == 100);
-static_assert(offsetof(ShaderInjectData, fx_bloom_mode) == 104);
-static_assert(offsetof(ShaderInjectData, fx_bloom_saturation) == 108);
-static_assert(offsetof(ShaderInjectData, fx_bloom_spread) == 112);
-static_assert(offsetof(ShaderInjectData, extended_lut_available) == 116);
+static_assert(offsetof(ShaderInjectData, gamma_correction) == 48);
+static_assert(offsetof(ShaderInjectData, swap_chain_gamma_correction) == 52);
+static_assert(offsetof(ShaderInjectData, output_encoding) == 56);
+static_assert(offsetof(ShaderInjectData, color_grade_strength) == 60);
+static_assert(offsetof(ShaderInjectData, tone_map_hue_shift) == 64);
+static_assert(offsetof(ShaderInjectData, per_channel_blowout_restoration) == 68);
+static_assert(offsetof(ShaderInjectData, fx_rcas_sharpening) == 72);
+static_assert(offsetof(ShaderInjectData, fx_rcas_amount) == 76);
+static_assert(offsetof(ShaderInjectData, fx_grain_strength) == 80);
+static_assert(offsetof(ShaderInjectData, fx_vignette_strength) == 84);
+static_assert(offsetof(ShaderInjectData, fx_chromatic_aberration) == 88);
+static_assert(offsetof(ShaderInjectData, fx_bloom_strength) == 92);
+static_assert(offsetof(ShaderInjectData, fx_bloom_mode) == 96);
+static_assert(offsetof(ShaderInjectData, fx_bloom_saturation) == 100);
+static_assert(offsetof(ShaderInjectData, fx_bloom_spread) == 104);
+static_assert(offsetof(ShaderInjectData, color_grade_lightness) == 108);
+static_assert(offsetof(ShaderInjectData, fx_skip_native_dither) == 112);
+static_assert(offsetof(ShaderInjectData, fx_bloom_black_retention) == 116);
 #endif
 
 #ifndef __cplusplus
@@ -102,22 +102,23 @@ PushData gPush;
 #define RENODX_TONE_MAP_CONTRAST             shader_injection.tone_map_contrast
 #define RENODX_TONE_MAP_SATURATION           shader_injection.tone_map_saturation
 #define RENODX_TONE_MAP_HIGHLIGHT_SATURATION shader_injection.tone_map_highlight_saturation
-#define RENODX_TONE_MAP_BLOWOUT              shader_injection.tone_map_blowout
+#define RENODX_TONE_MAP_DECHROMA              shader_injection.tone_map_dechroma
 #define RENODX_TONE_MAP_FLARE                shader_injection.tone_map_flare
-#define CUSTOM_EYE_ADAPTATION_STRENGTH       shader_injection.eye_adaptation_strength
 #define RENODX_GAMMA_CORRECTION              shader_injection.gamma_correction
 #define RENODX_SWAP_CHAIN_GAMMA_CORRECTION   shader_injection.swap_chain_gamma_correction
 #define RENODX_OUTPUT_ENCODING               shader_injection.output_encoding
+#define RENODX_COLOR_GRADE_LIGHTNESS          shader_injection.color_grade_lightness
 #define RENODX_COLOR_GRADE_STRENGTH          shader_injection.color_grade_strength
 #define RENODX_TONE_MAP_HUE_SHIFT            shader_injection.tone_map_hue_shift
 #define RENODX_PER_CHANNEL_BLOWOUT_RESTORATION shader_injection.per_channel_blowout_restoration
-#define CUSTOM_BLOOM_COMPOSITE_STRENGTH       shader_injection.bloom_composite_strength
 #define CUSTOM_RCAS_SHARPENING                 shader_injection.fx_rcas_sharpening
 #define CUSTOM_RCAS_AMOUNT                     shader_injection.fx_rcas_amount
+#define CUSTOM_SKIP_NATIVE_DITHER              shader_injection.fx_skip_native_dither
 #define CUSTOM_GRAIN_STRENGTH                  shader_injection.fx_grain_strength
 #define CUSTOM_VIGNETTE_STRENGTH               shader_injection.fx_vignette_strength
 #define CUSTOM_CHROMATIC_ABERRATION             shader_injection.fx_chromatic_aberration
 #define CUSTOM_BLOOM_STRENGTH                   shader_injection.fx_bloom_strength
+#define CUSTOM_BLOOM_BLACK_RETENTION            shader_injection.fx_bloom_black_retention
 #define CUSTOM_BLOOM_MODE                       shader_injection.fx_bloom_mode
 #define CUSTOM_BLOOM_SATURATION                 shader_injection.fx_bloom_saturation
 #define CUSTOM_BLOOM_SPREAD                      shader_injection.fx_bloom_spread
