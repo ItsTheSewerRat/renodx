@@ -311,7 +311,7 @@ static void Draw(reshade::api::effect_runtime* runtime) {
     ImGui::SeparatorText("Links");
     DrawLink("Discord", "https://discord.com/invite/", "renodx", 0x5865F2, 3);
     ImGui::SameLine();
-    DrawLink("GitHub", "https://github.com/", "ItsTheSewerRat/RenoDX", 0x2B3137, 2);
+    DrawLink("GitHub", "https://github.com/", "ItsTheSewerRat/RenoDX/tree/enshrouded/src/games/enshrouded", 0x2B3137, 2);
     ImGui::SameLine();
     DrawLink("More Mods", "https://github.com/", "clshortfuse/renodx/wiki/Mods", 0x2B3137, 1);
     DrawLink("Ko-fi Rat", "https://ko-fi.com/", "itsarat", 0xFF5A16, 2);
