@@ -5,7 +5,6 @@
 #include <bit>
 #include <chrono>
 #include <cstring>
-#include <map>
 #include <vector>
 
 #include "../../mods/shader.hpp"
@@ -19,9 +18,9 @@ inline std::atomic<int> requested_percent = 100;
 struct __declspec(uuid("c605cb61-80cb-421a-927b-65692ad62e91")) DeviceData {
   std::atomic<int> applied_percent = 100;
   int pending_percent = 100;
+  int installed_percent = 100;
   std::chrono::steady_clock::time_point pending_since;
-  // Immutable blobs stay alive while shader/pipeline metadata may reference them.
-  std::map<int, std::array<std::vector<uint32_t>, SHADERS.size()>> variants;
+  std::array<std::vector<uint32_t>, SHADERS.size()> variant;
 };
 
 inline void OnInitDevice(reshade::api::device* device) {
@@ -74,33 +73,32 @@ inline void Update(reshade::api::command_queue* queue,
     data->applied_percent.store(100, std::memory_order_relaxed);
     return;
   }
-  auto [variant, inserted] = data->variants.try_emplace(percent);
-  if (inserted) {
-    for (size_t i = 0; i < SHADERS.size(); ++i) {
-      const auto code = shaders.at(SHADERS[i]).code;
-      auto& words = variant->second[i];
-      if (code.size() % sizeof(uint32_t) != 0) {
-        data->variants.erase(variant);
-        return;
-      }
-      words.resize(code.size() / sizeof(uint32_t));
-      std::memcpy(words.data(), code.data(), code.size());
-      if (!SetBrightness(&words, percent * 0.01f)) {
-        data->variants.erase(variant);
-        renodx::utils::log::e("Enshrouded: effect brightness specialization was not found; keeping native particles.");
-        data->applied_percent.store(100, std::memory_order_relaxed);
-        return;
-      }
+  if (percent == data->installed_percent) {
+    data->applied_percent.store(percent, std::memory_order_relaxed);
+    return;
+  }
+  std::array<std::vector<uint32_t>, SHADERS.size()> variant;
+  for (size_t i = 0; i < SHADERS.size(); ++i) {
+    const auto code = shaders.at(SHADERS[i]).code;
+    if (code.size() % sizeof(uint32_t) != 0) return;
+    variant[i].resize(code.size() / sizeof(uint32_t));
+    std::memcpy(variant[i].data(), code.data(), code.size());
+    if (!SetBrightness(&variant[i], percent * 0.01f)) {
+      renodx::utils::log::e("Enshrouded: effect brightness specialization was not found; keeping native particles.");
+      data->applied_percent.store(100, std::memory_order_relaxed);
+      return;
     }
   }
   // Retire old graphics replacements only after submitted work has completed.
   queue->flush_immediate_command_list();
   queue->wait_idle();
   for (size_t i = 0; i < SHADERS.size(); ++i) {
-    const auto& words = variant->second[i];
+    const auto& words = variant[i];
     renodx::utils::shader::AddRuntimeReplacement(
         device, SHADERS[i], {reinterpret_cast<const uint8_t*>(words.data()), words.size() * sizeof(uint32_t)});
   }
+  data->variant.swap(variant);
+  data->installed_percent = percent;
   data->applied_percent.store(percent, std::memory_order_relaxed);
 }
 
