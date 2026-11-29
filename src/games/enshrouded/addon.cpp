@@ -104,7 +104,7 @@ renodx::utils::settings::Settings settings = [] {
               .key = "SceneGammaCorrection",
               .binding = &shader_injection.gamma_correction,
               .value_type = renodx::utils::settings::SettingValueType::INTEGER,
-              .default_value = 1.0f,
+              .default_value = 0.0f,
               .label = "Scene EOTF",
               .section = "Tone Mapping",
               .tooltip = "Emulates a display EOTF.",
@@ -209,7 +209,7 @@ renodx::utils::settings::Settings settings = [] {
               .binding = &shader_injection.fx_skip_native_dither,
               .value_type = renodx::utils::settings::SettingValueType::INTEGER,
               .default_value = 0.0f,
-              .label = "Skip Native Dither",
+              .label = "Bypass Dither",
               .section = "Effects",
               .tooltip = "Removes native dither noise.",
               .labels = {"Off", "On"},
@@ -354,7 +354,7 @@ BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
 
       if (!initialized) {
         shader_injection.graphics_white_nits = 203.0f;
-        shader_injection.gamma_correction = 1.0f;
+        shader_injection.gamma_correction = 0.0f;
         shader_injection.swap_chain_gamma_correction = 1.0f;
         shader_injection.fx_rcas_amount = 0.5f;
         shader_injection.fx_bloom_mode = 0.0f;
