@@ -147,16 +147,8 @@ void comp_main()
         float3 _1162;
         {
             float3 ungraded_bt2020 = renodx::color::bt2020::from::BT709(_857);
-            bool bypass_lut = RENODX_COLOR_GRADE_LIGHTNESS == 0.0f && RENODX_COLOR_GRADE_STRENGTH == 0.0f;
-            float3 mapped = ApplyConfiguredToneMap(bypass_lut ? ungraded_bt2020 : _876, VANILLA_BASELINE);
-            if (!bypass_lut && (RENODX_COLOR_GRADE_LIGHTNESS != 1.0f || RENODX_COLOR_GRADE_STRENGTH != 1.0f)) {
-                float3 ungraded = ApplyConfiguredToneMap(ungraded_bt2020, VANILLA_BASELINE);
-                float3 reference_lab = renodx::color::oklab::from::BT709(ungraded);
-                float3 graded_lab = renodx::color::oklab::from::BT709(mapped);
-                graded_lab.x = lerp(reference_lab.x, graded_lab.x, RENODX_COLOR_GRADE_LIGHTNESS);
-                graded_lab.yz = lerp(reference_lab.yz, graded_lab.yz, RENODX_COLOR_GRADE_STRENGTH);
-                mapped = renodx::color::bt709::from::OkLab(graded_lab);
-            }
+            float3 mapped = ApplyConfiguredToneMap(
+                lerp(ungraded_bt2020, _876, RENODX_COLOR_GRADE_STRENGTH), VANILLA_BASELINE);
             if (CUSTOM_VIGNETTE_STRENGTH != 0.0f)
                 mapped *= 1.0f - smoothstep(0.35f, 1.35f, length(_44 * 2.0f - 1.0f)) * 0.75f * CUSTOM_VIGNETTE_STRENGTH;
             if (CUSTOM_GRAIN_STRENGTH != 0.0f)
