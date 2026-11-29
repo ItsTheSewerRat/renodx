@@ -76,8 +76,6 @@ float3 ApplyRCAS(float3 b, float3 d, float3 e, float3 f, float3 h)
 
 void comp_main()
 {
-    // Calibration contains group barriers: include out-of-bounds edge lanes.
-    float2 vanilla_baseline = CalculateVanillaBaseline((gl_GlobalInvocationID.y % 8u) * 8u + gl_GlobalInvocationID.x % 8u);
     do
     {
         if (any(bool2(gl_GlobalInvocationID.xy.x >= _4_m2.x, gl_GlobalInvocationID.xy.y >= _4_m2.y)))
@@ -150,9 +148,9 @@ void comp_main()
         {
             float3 ungraded_bt2020 = renodx::color::bt2020::from::BT709(_857);
             bool bypass_lut = RENODX_COLOR_GRADE_LIGHTNESS == 0.0f && RENODX_COLOR_GRADE_STRENGTH == 0.0f;
-            float3 mapped = ApplyConfiguredToneMap(bypass_lut ? ungraded_bt2020 : _876, vanilla_baseline);
+            float3 mapped = ApplyConfiguredToneMap(bypass_lut ? ungraded_bt2020 : _876, VANILLA_BASELINE);
             if (!bypass_lut && (RENODX_COLOR_GRADE_LIGHTNESS != 1.0f || RENODX_COLOR_GRADE_STRENGTH != 1.0f)) {
-                float3 ungraded = ApplyConfiguredToneMap(ungraded_bt2020, vanilla_baseline);
+                float3 ungraded = ApplyConfiguredToneMap(ungraded_bt2020, VANILLA_BASELINE);
                 float3 reference_lab = renodx::color::oklab::from::BT709(ungraded);
                 float3 graded_lab = renodx::color::oklab::from::BT709(mapped);
                 graded_lab.x = lerp(reference_lab.x, graded_lab.x, RENODX_COLOR_GRADE_LIGHTNESS);
