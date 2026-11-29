@@ -51,9 +51,6 @@ void comp_main()
     uint2 _46 = gl_GlobalInvocationID.xy % uint2(8u, 8u);
     uint _149 = _46.y;
     uint _150 = _46.x;
-    float2 bloom_baseline = float2(0.18f, 1.0f);
-    if (CUSTOM_BLOOM_MODE >= 2.0f)
-        bloom_baseline = CalculateVanillaBaseline(_149 * 8u + _150);
     _13[_149][_150] = 0.0f.xxx;
     GroupMemoryBarrierWithGroupSync();
     bool _153 = all(bool2(gl_GlobalInvocationID.xy.x < _148.x, gl_GlobalInvocationID.xy.y < _148.y));
@@ -157,7 +154,7 @@ void comp_main()
                 [unroll] for (uint i = 0u; i < 4u; ++i)
                     peak_luminance = max(peak_luminance, renodx::color::y::from::BT709(_144[i] * _4_m7));
                 float mapped_peak_nits = max(renodx::color::y::from::BT709(
-                    ApplyConfiguredToneMap(peak_luminance.xxx, bloom_baseline)), 0.0f) * RENODX_DIFFUSE_WHITE_NITS;
+                    ApplyConfiguredToneMap(peak_luminance.xxx, VANILLA_BASELINE)), 0.0f) * RENODX_DIFFUSE_WHITE_NITS;
                 float nits_per_scene_luminance = mapped_peak_nits / max(peak_luminance, 0.0001f);
                 float gate_end_nits = max(min(RENODX_DIFFUSE_WHITE_NITS * 2.0f, RENODX_PEAK_WHITE_NITS),
                     RENODX_DIFFUSE_WHITE_NITS + 1.0f);

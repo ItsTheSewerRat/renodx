@@ -950,56 +950,7 @@ float3 ApplyVanillaToneMap(float3 _876, bool configure_hdr = false) {
     return _1162;
 }
 
-float EvaluateVanillaNeutral(float x) {
-    return renodx::color::y::from::BT2020(pow(max(ApplyVanillaToneMap(x.xxx), 0.0f), _4_m10.xxx));
-}
-
-groupshared float2 calibration_interval;
-groupshared uint calibration_valid;
-groupshared uint calibration_upper_index;
-groupshared float calibration_slope_samples[2];
-
-// All 64 lanes must participate before bounds checks: four rounds solve a 24-level bisection.
-float2 CalculateVanillaBaseline(uint lane) {
-    if (RENODX_TONE_MAP_TYPE == 0.0f && !HasVanillaUserGrade()) return float2(0.18f, 1.0f);
-    if (lane == 0u) {
-        float high = 1.0f;
-        float upper = EvaluateVanillaNeutral(high);
-        [loop] for (uint i = 0; i < 12 && upper < 0.18f; ++i) {
-            high *= 2.0f;
-            upper = EvaluateVanillaNeutral(high);
-        }
-        calibration_interval = float2(0.000001f, high);
-        calibration_valid = isfinite(upper) && upper >= 0.18f && EvaluateVanillaNeutral(0.000001f) < 0.18f;
-    }
-    GroupMemoryBarrierWithGroupSync();
-    if (calibration_valid == 0u) return float2(0.18f, 1.0f);
-    [loop] for (uint round = 0u; round < 4u; ++round) {
-        float2 interval = calibration_interval;
-        [unroll] for (int bit = 5; bit >= 0; --bit) {
-            precise float middle = (interval.x + interval.y) * 0.5f;
-            if ((lane & (1u << bit)) != 0u) interval.x = middle;
-            else interval.y = middle;
-        }
-        if (lane == 0u) calibration_upper_index = 63u;
-        GroupMemoryBarrierWithGroupSync();
-        // The final upper bound was already proven to bracket the target.
-        if (lane != 63u && EvaluateVanillaNeutral(interval.y) >= 0.18f)
-            InterlockedMin(calibration_upper_index, lane);
-        GroupMemoryBarrierWithGroupSync();
-        if (lane == calibration_upper_index) calibration_interval = interval;
-        GroupMemoryBarrierWithGroupSync();
-    }
-    float anchor = (calibration_interval.x + calibration_interval.y) * 0.5f;
-    float step_size = anchor * 0.005f;
-    if (lane < 2u) {
-        calibration_slope_samples[lane] = EvaluateVanillaNeutral(lane == 0u ? anchor - step_size : anchor + step_size);
-    }
-    GroupMemoryBarrierWithGroupSync();
-    float slope = (calibration_slope_samples[1] - calibration_slope_samples[0]) / (2.0f * step_size);
-    float cone = anchor * slope / 0.18f;
-    return isfinite(cone) && cone > 0.0f ? float2(anchor, cone) : float2(0.18f, 1.0f);
-}
+static const float2 VANILLA_BASELINE = float2(0.1905869246f, 1.0609047413f);
 
 // Use the same mapping for graded and ungraded LUT endpoints.
 float3 ApplyConfiguredToneMap(float3 source_bt2020, float2 baseline) {
