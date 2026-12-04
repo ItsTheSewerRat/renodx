@@ -15,6 +15,7 @@
 #include "./shared.h"
 #include "./menu.hpp"
 #include "./effect_brightness.hpp"
+#include "./swapchain_handoff.hpp"
 
 namespace {
 ShaderInjectData shader_injection = {};
@@ -470,6 +471,8 @@ BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
       if (!reshade::register_addon(h_module)) return FALSE;
 
       if (!initialized) {
+        if (const char* reason = enshrouded::swapchain::SetFormatChangeHandoff(GetModuleHandleW(L"enshrouded.exe"), true))
+          renodx::utils::log::w("Enshrouded: Vulkan swapchain handoff skipped: ", reason);
         shader_injection.graphics_white_nits = 203.0f;
         shader_injection.gamma_correction = 1.0f;
         shader_injection.scene_shadow_protection = 1.0f;
@@ -534,6 +537,8 @@ BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
       break;
 
     case DLL_PROCESS_DETACH:
+      if (const char* reason = enshrouded::swapchain::SetFormatChangeHandoff(GetModuleHandleW(L"enshrouded.exe"), false))
+        renodx::utils::log::w("Enshrouded: Vulkan swapchain handoff restore failed: ", reason);
       reshade::unregister_overlay(renodx::utils::settings::overlay_title.c_str(), enshrouded::menu::Draw);
       reshade::unregister_event<reshade::addon_event::init_swapchain>(OnInitSwapchain);
       reshade::unregister_event<reshade::addon_event::init_device>(enshrouded::effects::OnInitDevice);
