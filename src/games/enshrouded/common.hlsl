@@ -27,7 +27,12 @@ float3 LimitSceneColor(float3 color) {
     if (chroma[channel] > 0.000001f) scale = min(scale, (peak - y) / chroma[channel]);
     else if (chroma[channel] < -0.000001f) scale = min(scale, -y / chroma[channel]);
   }
-  return y.xxx + chroma * saturate(scale);
+  color = y.xxx + chroma * saturate(scale);
+  if (RENODX_GAMMA_CORRECTION != 0.0f && y > 0.0f && y < 1.0f) {
+    float luminance_scale = renodx::color::correct::Gamma(y, false, 2.2f) / y;
+    color *= min(luminance_scale, peak / renodx::math::Max(color));
+  }
+  return color;
 }
 
 float3 CorrectHueAndPurityMBGated(
@@ -112,8 +117,7 @@ bool HasVanillaUserGrade() {
   return !(RENODX_TONE_MAP_EXPOSURE == 1.0f && RENODX_TONE_MAP_HIGHLIGHTS == 1.0f
       && RENODX_TONE_MAP_SHADOWS == 1.0f && RENODX_TONE_MAP_CONTRAST == 1.0f
       && RENODX_TONE_MAP_FLARE == 0.0f && RENODX_TONE_MAP_SATURATION == 1.0f
-      && RENODX_TONE_MAP_HIGHLIGHT_SATURATION == 1.0f && RENODX_TONE_MAP_DECHROMA == 0.0f
-      && RENODX_GAMMA_CORRECTION == 0.0f);
+      && RENODX_TONE_MAP_HIGHLIGHT_SATURATION == 1.0f && RENODX_TONE_MAP_DECHROMA == 0.0f);
 }
 
 float3 ApplyVanillaUserGrade(float3 source_bt2020, float anchor) {
@@ -129,7 +133,7 @@ float3 ApplyVanillaUserGrade(float3 source_bt2020, float anchor) {
       RENODX_TONE_MAP_HIGHLIGHTS, RENODX_TONE_MAP_SHADOWS, RENODX_TONE_MAP_CONTRAST,
       0.10f * pow(RENODX_TONE_MAP_FLARE, 10.0f), 1.0f, 1.0f,
       RENODX_TONE_MAP_SATURATION, RENODX_TONE_MAP_HIGHLIGHT_SATURATION,
-      RENODX_TONE_MAP_DECHROMA, RENODX_GAMMA_CORRECTION, unused_tonal_input);
+      RENODX_TONE_MAP_DECHROMA, 0.0f, unused_tonal_input);
   return renodx::color::bt2020::from::BT709(
       mul(renodx::tonemap::psychov::PSYCHO30_LMS_TO_BT709_MAT, graded_lms));
 }
@@ -144,7 +148,7 @@ float3 ApplyPsychoV31(float3 graded_bt2020, float2 baseline) {
       0.10f * pow(RENODX_TONE_MAP_FLARE, 10.0f), 1.0f, 1.0f,
       RENODX_TONE_MAP_SATURATION, RENODX_TONE_MAP_HIGHLIGHT_SATURATION,
       RENODX_TONE_MAP_DECHROMA, baseline.x.xxx, 0.18f.xxx,
-      RENODX_GAMMA_CORRECTION, 1.0f,
+      0.0f, 1.0f,
       RENODX_IS_HDR ? renodx::tonemap::psychov::CUSTOM_PSYCHO31_TARGET_GAMUT_BT2020
                     : renodx::tonemap::psychov::CUSTOM_PSYCHO31_TARGET_GAMUT_BT709,
       1.0f, 1.0f, 0.5f, 0.0f,
