@@ -79,81 +79,10 @@ void comp_main()
         {
             _190 = _30;
         }
-        float4 _198;
-        if (native_gamut == 1)
-        {
-            precise float3 _39 = mul(float3x3(float3(0.627402007579803466796875f, 0.329291999340057373046875f, 0.043306000530719757080078125f), float3(0.06909500062465667724609375f, 0.9195439815521240234375f, 0.011359999887645244598388671875f), float3(0.0163940005004405975341796875f, 0.08802799880504608154296875f, 0.89557802677154541015625f)), _173.xyz);
-            _198 = float4(_39.x, _39.y, _39.z, _173.w);
-        }
-        else
-        {
-            _198 = _173;
-        }
+        float4 _198 = _173;
         precise float3 _35 = _171.xyz * _190;
         precise float3 _36 = _198.xyz + _35;
-        float3 _234;
-        if ((_5_m5 & 4u) != 0u)
-        {
-            _234 = _36;
-        }
-        else
-        {
-            float _214;
-            do
-            {
-                if (_36.x <= 0.040449999272823333740234375f)
-                {
-                    precise float _42 = _36.x / 12.9200000762939453125f;
-                    _214 = _42;
-                    break;
-                }
-                else
-                {
-                    precise float _40 = _36.x + 0.054999999701976776123046875f;
-                    precise float _41 = _40 / 1.05499994754791259765625f;
-                    _214 = pow(_41, 2.400000095367431640625f);
-                    break;
-                }
-                break; // unreachable workaround
-            } while(false);
-            float _223;
-            do
-            {
-                if (_36.y <= 0.040449999272823333740234375f)
-                {
-                    precise float _45 = _36.y / 12.9200000762939453125f;
-                    _223 = _45;
-                    break;
-                }
-                else
-                {
-                    precise float _43 = _36.y + 0.054999999701976776123046875f;
-                    precise float _44 = _43 / 1.05499994754791259765625f;
-                    _223 = pow(_44, 2.400000095367431640625f);
-                    break;
-                }
-                break; // unreachable workaround
-            } while(false);
-            float _232;
-            do
-            {
-                if (_36.z <= 0.040449999272823333740234375f)
-                {
-                    precise float _48 = _36.z / 12.9200000762939453125f;
-                    _232 = _48;
-                    break;
-                }
-                else
-                {
-                    precise float _46 = _36.z + 0.054999999701976776123046875f;
-                    precise float _47 = _46 / 1.05499994754791259765625f;
-                    _232 = pow(_47, 2.400000095367431640625f);
-                    break;
-                }
-                break; // unreachable workaround
-            } while(false);
-            _234 = float3(_214, _223, _232);
-        }
+        float3 _234 = (_5_m5 & 4u) != 0u ? _36 : renodx::color::srgb::DecodeSafe(_36);
         bool _243;
         if ((_5_m5 & 8u) != 0u)
         {
@@ -198,7 +127,7 @@ void comp_main()
                 case 2:
                 {
                     precise float _49 = (custom_hdr ? RENODX_DIFFUSE_WHITE_NITS : _5_m1) / 10000.0f;
-                    precise float3 _50 = _247 * _49;
+                    precise float3 _50 = max(_247, 0.0f) * _49;
                     precise float _51 = 2523.0f / 4096.0f;
                     precise float _52 = _51 * 128.0f;
                     precise float _53 = _52 * 1.0f;

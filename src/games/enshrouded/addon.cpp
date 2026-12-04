@@ -124,7 +124,7 @@ renodx::utils::settings::Settings settings = [] {
               .key = "UIGammaCorrection",
               .binding = &shader_injection.swap_chain_gamma_correction,
               .value_type = renodx::utils::settings::SettingValueType::INTEGER,
-              .default_value = 0.0f,
+              .default_value = 1.0f,
               .label = "UI EOTF",
               .section = "Tone Mapping",
               .tooltip = "Adjusts gamma for menus and HUD elements.",
@@ -364,7 +364,7 @@ BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
       if (!initialized) {
         shader_injection.graphics_white_nits = 203.0f;
         shader_injection.gamma_correction = 0.0f;
-        shader_injection.swap_chain_gamma_correction = 0.0f;
+        shader_injection.swap_chain_gamma_correction = 1.0f;
         shader_injection.fx_rcas_amount = 0.5f;
         shader_injection.fx_bloom_mode = 0.0f;
         shader_injection.fx_bloom_strength = 1.0f;
