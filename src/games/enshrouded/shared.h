@@ -40,13 +40,14 @@ struct ShaderInjectData {
   float fx_skip_native_dither;
   float fx_bloom_black_retention;
   float grading_preset;
+  float scene_shadow_protection;
 
 };
 
 #ifdef __cplusplus
 #include <cstddef>
 
-static_assert(sizeof(ShaderInjectData) == 124);
+static_assert(sizeof(ShaderInjectData) == 128);
 static_assert(alignof(ShaderInjectData) == 4);
 static_assert(offsetof(ShaderInjectData, peak_white_nits) == 0);
 static_assert(offsetof(ShaderInjectData, diffuse_white_nits) == 4);
@@ -79,6 +80,7 @@ static_assert(offsetof(ShaderInjectData, color_correction_method) == 108);
 static_assert(offsetof(ShaderInjectData, fx_skip_native_dither) == 112);
 static_assert(offsetof(ShaderInjectData, fx_bloom_black_retention) == 116);
 static_assert(offsetof(ShaderInjectData, grading_preset) == 120);
+static_assert(offsetof(ShaderInjectData, scene_shadow_protection) == 124);
 #endif
 
 #ifndef __cplusplus
@@ -111,6 +113,7 @@ PushData gPush;
 #define RENODX_TONE_MAP_DECHROMA              shader_injection.tone_map_dechroma
 #define RENODX_TONE_MAP_FLARE                shader_injection.tone_map_flare
 #define RENODX_GAMMA_CORRECTION              shader_injection.gamma_correction
+#define CUSTOM_SCENE_SHADOW_PROTECTION       shader_injection.scene_shadow_protection
 #define RENODX_SWAP_CHAIN_GAMMA_CORRECTION   shader_injection.swap_chain_gamma_correction
 #define RENODX_OUTPUT_ENCODING               shader_injection.output_encoding
 #define CUSTOM_COLOR_CORRECTION_METHOD          shader_injection.color_correction_method

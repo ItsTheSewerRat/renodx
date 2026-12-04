@@ -29,8 +29,12 @@ float3 LimitSceneColor(float3 color) {
   }
   color = y.xxx + chroma * saturate(scale);
   if (RENODX_GAMMA_CORRECTION != 0.0f && y > 0.0f && y < 1.0f) {
-    float luminance_scale = renodx::color::correct::Gamma(y, false, 2.2f) / y;
-    color *= min(luminance_scale, peak / renodx::math::Max(color));
+    float corrected_y = renodx::color::correct::Gamma(y, false, 2.2f);
+    if (CUSTOM_SCENE_SHADOW_PROTECTION != 0.0f) {
+      float shadow_weight = 0.10f * (1.0f - smoothstep(0.0f, 0.01f, y));
+      corrected_y = lerp(corrected_y, y, shadow_weight);
+    }
+    color *= min(corrected_y / y, peak / renodx::math::Max(color));
   }
   return color;
 }

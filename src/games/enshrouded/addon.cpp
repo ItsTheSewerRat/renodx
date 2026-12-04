@@ -158,9 +158,19 @@ renodx::utils::settings::Settings settings = [] {
               .default_value = 1.0f,
               .label = "Scene EOTF",
               .section = "Tone Mapping",
-              .tooltip = "Adjusts scene luminance below paper white.",
+              .tooltip = "Applies 2.2 below paper white.",
               .labels = {"Off", "2.2"},
               .is_enabled = []() { return !(renodx::utils::settings::preset_index == 0); },
+          },
+          new renodx::utils::settings::Setting{
+              .key = "SceneShadowProtection",
+              .binding = &shader_injection.scene_shadow_protection,
+              .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+              .default_value = 1.0f,
+              .label = "Shadow Protection",
+              .section = "Tone Mapping",
+              .tooltip = "Keeps a little more detail in the darkest shadows.",
+              .is_enabled = [] { return renodx::utils::settings::preset_index != 0 && shader_injection.gamma_correction != 0.0f; },
           },
           new renodx::utils::settings::Setting{
               .key = "UIGammaCorrection",
@@ -425,6 +435,7 @@ void OnPresetOff() {
       {"ToneMapHueShift", 0.0f},
       {"ToneMapPerChannelBlowout", 0.0f},
       {"SceneGammaCorrection", 0.0f},
+      {"SceneShadowProtection", 0.0f},
       {"UIGammaCorrection", 0.0f},
       {"FxRCASSharpening", 0.0f},
       {"FxEffectBrightness", 100.0f},
@@ -461,6 +472,7 @@ BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
       if (!initialized) {
         shader_injection.graphics_white_nits = 203.0f;
         shader_injection.gamma_correction = 1.0f;
+        shader_injection.scene_shadow_protection = 1.0f;
         shader_injection.swap_chain_gamma_correction = 1.0f;
         shader_injection.fx_rcas_amount = 0.5f;
         shader_injection.fx_bloom_mode = 0.0f;
