@@ -280,7 +280,7 @@ static void Draw(reshade::api::effect_runtime* runtime) {
       runtime->get_screenshot_width_and_height(&width, &height);
       draw_info("Renderer", "Vulkan");
       draw_info("Resolution", std::to_string(width) + " x " + std::to_string(height));
-      draw_info("Output Format", native_hdr.load(std::memory_order_relaxed) ? "HDR10" : "Non-HDR10");
+      draw_info("Output Format", native_hdr.load(std::memory_order_relaxed) ? "HDR10" : "SDR");
       ImGui::EndTable();
     }
     if (ImGui::BeginTable("modules", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings)) {

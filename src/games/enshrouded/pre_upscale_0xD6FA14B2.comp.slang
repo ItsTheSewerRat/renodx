@@ -150,12 +150,15 @@ void comp_main()
             if (CUSTOM_BLOOM_MODE >= 2.0f) {
                 // Filter the native 2x2 footprint before temporal accumulation.
                 float local_luminance = max(renodx::color::y::from::BT709(_247 * (0.25f * _4_m7)), 0.0f);
-                float peak_luminance = 0.0f;
-                [unroll] for (uint i = 0u; i < 4u; ++i)
-                    peak_luminance = max(peak_luminance, renodx::color::y::from::BT709(_144[i] * _4_m7));
-                float mapped_peak_nits = max(renodx::color::y::from::BT709(
-                    ApplyConfiguredToneMap(peak_luminance.xxx, VANILLA_BASELINE)), 0.0f) * RENODX_DIFFUSE_WHITE_NITS;
-                float nits_per_scene_luminance = mapped_peak_nits / max(peak_luminance, 0.0001f);
+                float nits_per_scene_luminance = 1.0f;
+                if (RENODX_IS_HDR) {
+                    float peak_luminance = 0.0f;
+                    [unroll] for (uint i = 0u; i < 4u; ++i)
+                        peak_luminance = max(peak_luminance, renodx::color::y::from::BT709(_144[i] * _4_m7));
+                    nits_per_scene_luminance = max(renodx::color::y::from::BT709(
+                        ApplyConfiguredToneMap(peak_luminance.xxx, VANILLA_BASELINE)), 0.0f)
+                        * RENODX_DIFFUSE_WHITE_NITS / max(peak_luminance, 0.0001f);
+                }
                 float gate_end_nits = max(min(RENODX_DIFFUSE_WHITE_NITS * 2.0f, RENODX_PEAK_WHITE_NITS),
                     RENODX_DIFFUSE_WHITE_NITS + 1.0f);
                 _247 = 0.0f;
