@@ -164,6 +164,15 @@ void comp_main()
             float3 ungraded_bt2020 = renodx::color::bt2020::from::BT709(_857);
             float3 mapped = ApplyConfiguredToneMap(
                 lerp(ungraded_bt2020, _876, RENODX_COLOR_GRADE_STRENGTH) * gain_after_lut, VANILLA_BASELINE);
+            if (CUSTOM_CINEMATIC_LOOK && any(mapped > 0.0f)) {
+                const float3x3 adaptation = float3x3(
+                    1.00113f, -0.00212f, -0.01555f,
+                    -0.00031f, 1.00047f, 0.00113f,
+                    -0.00018f, 0.00445f, 1.03436f);
+                float3 lab = renodx::color::oklab::from::BT709(mul(adaptation, mapped));
+                lab.y += 0.0015f;
+                mapped = renodx::color::bt709::from::OkLab(lab);
+            }
             if (CUSTOM_VIGNETTE_STRENGTH != 0.0f)
                 mapped *= 1.0f - smoothstep(0.35f, 1.35f, length(_44 * 2.0f - 1.0f)) * 0.75f * CUSTOM_VIGNETTE_STRENGTH;
             if (CUSTOM_GRAIN_STRENGTH != 0.0f)

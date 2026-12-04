@@ -39,13 +39,14 @@ struct ShaderInjectData {
   float color_correction_method;
   float fx_skip_native_dither;
   float fx_bloom_black_retention;
+  float grading_preset;
 
 };
 
 #ifdef __cplusplus
 #include <cstddef>
 
-static_assert(sizeof(ShaderInjectData) == 120);
+static_assert(sizeof(ShaderInjectData) == 124);
 static_assert(alignof(ShaderInjectData) == 4);
 static_assert(offsetof(ShaderInjectData, peak_white_nits) == 0);
 static_assert(offsetof(ShaderInjectData, diffuse_white_nits) == 4);
@@ -77,6 +78,7 @@ static_assert(offsetof(ShaderInjectData, fx_bloom_spread) == 104);
 static_assert(offsetof(ShaderInjectData, color_correction_method) == 108);
 static_assert(offsetof(ShaderInjectData, fx_skip_native_dither) == 112);
 static_assert(offsetof(ShaderInjectData, fx_bloom_black_retention) == 116);
+static_assert(offsetof(ShaderInjectData, grading_preset) == 120);
 #endif
 
 #ifndef __cplusplus
@@ -98,6 +100,7 @@ PushData gPush;
 #define RENODX_GRAPHICS_WHITE_NITS           (RENODX_IS_HDR ? shader_injection.graphics_white_nits : 1.0f)
 #define RENODX_TONE_MAP_TYPE                 shader_injection.tone_map_type
 #define CUSTOM_VANILLA_PLUS                  (RENODX_TONE_MAP_TYPE == 2.0f)
+#define CUSTOM_CINEMATIC_LOOK                (shader_injection.grading_preset == 1.0f)
 #define CUSTOM_GT_TONEMAP                    (RENODX_TONE_MAP_TYPE == 0.0f || CUSTOM_VANILLA_PLUS)
 #define RENODX_TONE_MAP_EXPOSURE             shader_injection.tone_map_exposure
 #define RENODX_TONE_MAP_HIGHLIGHTS           shader_injection.tone_map_highlights

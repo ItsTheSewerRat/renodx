@@ -21,6 +21,8 @@ ShaderInjectData shader_injection = {};
 float effect_brightness_percent = 100.0f;
 float auto_correction_defaults = 0.0f;
 
+enum class GradingLook { SDR, Cinematic, HDR, Defaults };
+
 void SetCorrectionDefaults(float mode, bool apply) {
   using renodx::utils::settings::FindSetting;
   auto* hue = FindSetting("ToneMapHueShift");
@@ -31,6 +33,35 @@ void SetCorrectionDefaults(float mode, bool apply) {
     hue->Set(hue->default_value)->Write();
     blowout->Set(blowout->default_value)->Write();
   }
+}
+
+void ApplyGradingLook(GradingLook look) {
+  using renodx::utils::settings::FindSetting;
+  const std::unique_lock lock(renodx::utils::mutex::global_mutex);
+  auto* mapper = FindSetting("ToneMapType");
+  if (look == GradingLook::SDR) mapper->Set(0.f)->Write();
+  const bool creative = look == GradingLook::Cinematic || look == GradingLook::HDR;
+  if (creative && mapper->GetValue() == 0.f)
+    mapper->Set(1.f)->Write();
+  SetCorrectionDefaults(mapper->GetValue(), true);
+  for (auto* setting : *renodx::utils::settings::settings) {
+    if (setting->section == "Color Grading" && !setting->key.empty() && setting->HasNumericValue())
+      setting->Set(setting->default_value)->Write();
+  }
+  if (creative) {
+    FindSetting("ColorGradeExposure")->Set(0.9f)->Write();
+    FindSetting("ColorGradeHighlights")->Set(55.f)->Write();
+    FindSetting("ColorGradeContrast")->Set(55.f)->Write();
+  }
+  if (look == GradingLook::Cinematic) {
+    FindSetting("ColorGradeShadows")->Set(80.f)->Write();
+    FindSetting("ColorGradeSaturation")->Set(45.f)->Write();
+    FindSetting("ColorGradeBlowout")->Set(30.f)->Write();
+  }
+  FindSetting("SceneGammaCorrection")->Set(look == GradingLook::SDR ? 0.f : 1.f)->Write();
+  FindSetting("UIGammaCorrection")->Set(look == GradingLook::SDR ? 0.f : 1.f)->Write();
+  FindSetting("FxBloomStrength")->Set(creative ? 60.f : 50.f)->Write();
+  FindSetting("GradingPreset")->Set(static_cast<float>(look))->Write();
 }
 
 // The game owns HDR output and metadata.
@@ -196,6 +227,40 @@ renodx::utils::settings::Settings settings = [] {
       default_settings.end(),
       {
           new renodx::utils::settings::Setting{
+              .key = "GradingPreset",
+              .binding = &shader_injection.grading_preset,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = static_cast<float>(GradingLook::Defaults),
+              .section = "Grading Presets",
+              .max = 3.f,
+              .is_visible = [] { return false; },
+          },
+          new renodx::utils::settings::Setting{
+              .value_type = renodx::utils::settings::SettingValueType::CUSTOM,
+              .label = "Grading Looks",
+              .section = "Grading Presets",
+              .tooltip = "Apply a starting look to the current preset slot.",
+              .on_draw = [] {
+                constexpr const char* labels[] = {"SDR Look", "Cinematic Look", "HDR Look", "Reset"};
+                bool changed = false;
+                for (auto look : {GradingLook::Defaults, GradingLook::SDR, GradingLook::Cinematic, GradingLook::HDR}) {
+                  const auto* label = labels[static_cast<int>(look)];
+                  if (look != GradingLook::Defaults) {
+                    ImGui::SameLine();
+                    if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.f)
+                      ImGui::NewLine();
+                  }
+                  if (ImGui::Button(label)) {
+                    ApplyGradingLook(look);
+                    changed = true;
+                  }
+                }
+                const int base = std::clamp(static_cast<int>(shader_injection.grading_preset), 0, 3);
+                ImGui::Text("Base look: %s", base == 3 ? "Defaults" : labels[base]);
+                return changed;
+              },
+          },
+          new renodx::utils::settings::Setting{
               .key = "AutoColorCorrectionDefaults",
               .binding = &auto_correction_defaults,
               .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
@@ -343,6 +408,7 @@ renodx::utils::settings::Settings settings = [] {
 void OnPresetOff() {
   renodx::utils::settings::UpdateSettings({
       {"ToneMapType", 0.0f},
+      {"GradingPreset", static_cast<float>(GradingLook::Defaults)},
       {"ColorCorrectionMethod", 0.0f},
       {"ToneMapPeakNits", 1000.0f},
       {"ToneMapGameNits", 203.0f},
