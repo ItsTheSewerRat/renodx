@@ -11,8 +11,7 @@
 
 namespace enshrouded::effects {
 
-constexpr std::array<uint32_t, 12> SHADERS = {
-    0x50210754, 0xB18C72F1, 0xB9F91456, 0xCA3B7AFA, 0xEB1EF8CF, 0x4BEF2D73,
+constexpr std::array<uint32_t, 6> SHADERS = {
     0xCDFF6C38, 0x2C52199D, 0xE7AE6A18, 0x946C04B4, 0x122B4AC1, 0xB2DA9F7D};
 inline std::atomic<int> requested_percent = 100;
 
