@@ -36,6 +36,12 @@ renodx::mods::shader::CustomShaders custom_shaders = {
     CustomShaderEntry(0xCA3B7AFA),
     CustomShaderEntry(0xEB1EF8CF),
     CustomShaderEntry(0x4BEF2D73),
+    CustomShaderEntry(0xCDFF6C38),
+    CustomShaderEntry(0x2C52199D),
+    CustomShaderEntry(0xE7AE6A18),
+    CustomShaderEntry(0x946C04B4),
+    CustomShaderEntry(0x122B4AC1),
+    CustomShaderEntry(0xB2DA9F7D),
 };
 
 void OnPresent(reshade::api::command_queue* queue, reshade::api::swapchain* swapchain,
