@@ -19,6 +19,19 @@
 namespace {
 ShaderInjectData shader_injection = {};
 float effect_brightness_percent = 100.0f;
+float auto_correction_defaults = 0.0f;
+
+void SetCorrectionDefaults(float mode, bool apply) {
+  using renodx::utils::settings::FindSetting;
+  auto* hue = FindSetting("ToneMapHueShift");
+  auto* blowout = FindSetting("ToneMapPerChannelBlowout");
+  hue->default_value = mode == 0.f ? 0.f : 100.f;
+  blowout->default_value = mode == 0.f ? 0.f : (mode == 1.f ? 45.f : 75.f);
+  if (apply) {
+    hue->Set(hue->default_value)->Write();
+    blowout->Set(blowout->default_value)->Write();
+  }
+}
 
 // The game owns HDR output and metadata.
 void OnInitSwapchain(reshade::api::swapchain* swapchain, bool) {
@@ -66,9 +79,13 @@ renodx::utils::settings::Settings settings = [] {
   for (auto* setting : default_settings) {
     if (setting->key != "SettingsMode") setting->is_enabled = []() { return !(renodx::utils::settings::preset_index == 0); };
     if (setting->key == "ToneMapType") {
-      setting->labels = {"Vanilla", "PsychoV31", "Vanilla+"};
+      setting->labels = {"Vanilla", "PsychoV35", "Vanilla+"};
       setting->default_value = 1.0f;
-      setting->parse = [](float value) { return value; };
+      setting->parse = [](float value) {
+        SetCorrectionDefaults(value, false);
+        return value;
+      };
+      setting->on_change_value = [](float, float mode) { SetCorrectionDefaults(mode, auto_correction_defaults != 0.f); };
       setting->is_visible = []() { return true; };
       setting->tooltip = "Vanilla+ reduces excess scene saturation and preserves highlight hues.";
     } else if (setting->key == "ToneMapPeakNits") {
@@ -126,9 +143,21 @@ renodx::utils::settings::Settings settings = [] {
               .is_enabled = []() { return !(renodx::utils::settings::preset_index == 0); },
           },
           new renodx::utils::settings::Setting{
+              .key = "ColorCorrectionMethod",
+              .binding = &shader_injection.color_correction_method,
+              .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+              .default_value = 1.f,
+              .label = "Color Correction Method",
+              .section = "Tone Mapping",
+              .tooltip = "Method for Hue Shift and Per Channel Blowout.",
+              .labels = {"MacLeod-Boynton", "ICtCp"},
+              .on_change_value = [](float, float) { SetCorrectionDefaults(shader_injection.tone_map_type, auto_correction_defaults != 0.f); },
+              .is_visible = [] { return renodx::templates::settings::current_settings_mode >= 1.f; },
+          },
+          new renodx::utils::settings::Setting{
               .key = "ToneMapHueShift",
               .binding = &shader_injection.tone_map_hue_shift,
-              .default_value = 0.0f,
+              .default_value = 100.0f,
               .label = "Hue Shift",
               .section = "Tone Mapping",
               .tooltip = "Hue-shift emulation strength.",
@@ -140,7 +169,7 @@ renodx::utils::settings::Settings settings = [] {
           new renodx::utils::settings::Setting{
               .key = "ToneMapPerChannelBlowout",
               .binding = &shader_injection.per_channel_blowout_restoration,
-              .default_value = 0.0f,
+              .default_value = 45.0f,
               .label = "Per Channel Blowout",
               .section = "Tone Mapping",
               .tooltip = "Per Channel Blowout strength.",
@@ -160,15 +189,22 @@ renodx::utils::settings::Settings settings = [] {
           .section = "Color Grading",
           .max = 100.0f,
           .is_enabled = []() { return !(renodx::utils::settings::preset_index == 0); },
-          .parse = [](float value) {
-            shader_injection.color_grade_lightness = value * 0.01f;
-            return value * 0.01f;
-          },
+          .parse = [](float value) { return value * 0.01f; },
       });
 
   default_settings.insert(
       default_settings.end(),
       {
+          new renodx::utils::settings::Setting{
+              .key = "AutoColorCorrectionDefaults",
+              .binding = &auto_correction_defaults,
+              .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+              .label = "Auto Correction Defaults",
+              .section = "Grading Presets",
+              .tooltip = "Apply correction defaults when changing the tonemapper or correction method.",
+              .is_global = true,
+              .is_visible = [] { return renodx::templates::settings::current_settings_mode >= 1.f; },
+          },
           new renodx::utils::settings::Setting{
               .key = "FxEffectBrightness",
               .binding = &effect_brightness_percent,
@@ -307,6 +343,7 @@ renodx::utils::settings::Settings settings = [] {
 void OnPresetOff() {
   renodx::utils::settings::UpdateSettings({
       {"ToneMapType", 0.0f},
+      {"ColorCorrectionMethod", 0.0f},
       {"ToneMapPeakNits", 1000.0f},
       {"ToneMapGameNits", 203.0f},
       {"ToneMapUINits", 203.0f},

@@ -36,7 +36,7 @@ struct ShaderInjectData {
 
   float fx_bloom_saturation;
   float fx_bloom_spread;
-  float color_grade_lightness;
+  float color_correction_method;
   float fx_skip_native_dither;
   float fx_bloom_black_retention;
 
@@ -74,7 +74,7 @@ static_assert(offsetof(ShaderInjectData, fx_bloom_strength) == 92);
 static_assert(offsetof(ShaderInjectData, fx_bloom_mode) == 96);
 static_assert(offsetof(ShaderInjectData, fx_bloom_saturation) == 100);
 static_assert(offsetof(ShaderInjectData, fx_bloom_spread) == 104);
-static_assert(offsetof(ShaderInjectData, color_grade_lightness) == 108);
+static_assert(offsetof(ShaderInjectData, color_correction_method) == 108);
 static_assert(offsetof(ShaderInjectData, fx_skip_native_dither) == 112);
 static_assert(offsetof(ShaderInjectData, fx_bloom_black_retention) == 116);
 #endif
@@ -110,7 +110,7 @@ PushData gPush;
 #define RENODX_GAMMA_CORRECTION              shader_injection.gamma_correction
 #define RENODX_SWAP_CHAIN_GAMMA_CORRECTION   shader_injection.swap_chain_gamma_correction
 #define RENODX_OUTPUT_ENCODING               shader_injection.output_encoding
-#define RENODX_COLOR_GRADE_LIGHTNESS          shader_injection.color_grade_lightness
+#define CUSTOM_COLOR_CORRECTION_METHOD          shader_injection.color_correction_method
 #define RENODX_COLOR_GRADE_STRENGTH          shader_injection.color_grade_strength
 #define RENODX_TONE_MAP_HUE_SHIFT            shader_injection.tone_map_hue_shift
 #define RENODX_PER_CHANNEL_BLOWOUT_RESTORATION shader_injection.per_channel_blowout_restoration

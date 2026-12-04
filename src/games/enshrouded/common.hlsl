@@ -1,7 +1,7 @@
 #ifndef SRC_ENSHROUDED_COMMON_HLSL_
 #define SRC_ENSHROUDED_COMMON_HLSL_
 #include "./shared.h"
-#include "./psychov31.hlsli"
+#include "../../shaders/tonemap/psychov/test35.hlsl"
 
 // Reduce bloom on dark pixels. Inputs are exposed linear BT.709.
 float GetBloomDarkPixelScale(float3 render, float3 bloom) {
@@ -132,8 +132,7 @@ float3 CorrectHueAndPurityMBGated(
   float reference_len = sqrt(max(reference_len_sq, 0.f));
 
   float purity_blend = pow(saturate(purity_strength), max(curve_gamma, 1e-6f));
-  // Only reduce purity; restoring it can amplify near-neutral hue noise.
-  float applied_purity = lerp(target_len, min(target_len, reference_len), purity_blend);
+  float applied_purity = lerp(target_len, reference_len, purity_blend);
 
   float2 target_unit = (target_len_sq > kNearWhiteEpsilon)
                            ? target_direction * rsqrt(target_len_sq)
@@ -161,6 +160,33 @@ float3 CorrectHueAndPurityMBGated(
   return renodx::color::bt709::from::BT2020(final_bt2020);
 }
 
+
+float3 ApplyColorCorrection(float3 color, float3 reference, float hue_strength, float chroma_strength) {
+  if (hue_strength <= 0.f && chroma_strength <= 0.f) return color;
+  if (CUSTOM_COLOR_CORRECTION_METHOD < 0.5f) {
+    return renodx::color::bt709::clamp::AP1(
+        CorrectHueAndPurityMBGated(color, reference, hue_strength, 0.5f, 1.f, chroma_strength, 1.f));
+  }
+
+  // Both correction methods use the same AP1 Reinhard reference supplied by the grading pass.
+  float3 perceptual = renodx::color::ictcp::from::BT709(color);
+  float3 perceptual_reference = renodx::color::ictcp::from::BT709(reference);
+  float chroma = length(perceptual.yz);
+  float chroma_ratio = 1.f;
+  if (hue_strength > 0.f && chroma > 1e-6f) {
+    float original_chroma = chroma;
+    perceptual.yz = lerp(perceptual.yz, perceptual_reference.yz, saturate(hue_strength));
+    chroma = length(perceptual.yz);
+    chroma_ratio = renodx::math::DivideSafe(original_chroma, chroma, 1.f);
+  }
+  if (chroma_strength > 0.f) {
+    chroma_ratio = lerp(chroma_ratio,
+                        renodx::math::DivideSafe(length(perceptual_reference.yz), chroma, 1.f),
+                        saturate(chroma_strength));
+  }
+  perceptual.yz *= chroma_ratio;
+  return renodx::color::bt709::clamp::AP1(renodx::color::bt709::from::ICtCp(perceptual));
+}
 
 float GetVanillaTonalGain(float scene_y) {
   if (scene_y <= 0.0f || RENODX_TONE_MAP_EXPOSURE == 0.0f
@@ -207,20 +233,42 @@ float3 ApplyVanillaSaturation(float3 color_bt2020) {
   return renodx::color::bt2020::clamp::AP1(lerp(gray.xxx, color_bt2020, saturation));
 }
 
-// Convert the linear BT.2020 LUT output without clipping negative BT.709 components.
-float3 ApplyPsychoV31(float3 graded_bt2020, float2 baseline) {
-  return renodx::tonemap::psychov::custom_psychotm_test31(
-      renodx::color::bt709::from::BT2020(graded_bt2020),
-      max(GetSceneToneMapPeak(), 0.181f),
-      RENODX_TONE_MAP_EXPOSURE, RENODX_TONE_MAP_HIGHLIGHTS,
-      RENODX_TONE_MAP_SHADOWS, baseline.y * RENODX_TONE_MAP_CONTRAST,
-      0.10f * pow(RENODX_TONE_MAP_FLARE, 10.0f), 1.0f, 1.0f,
-      RENODX_TONE_MAP_SATURATION, RENODX_TONE_MAP_HIGHLIGHT_SATURATION,
-      RENODX_TONE_MAP_DECHROMA, baseline.x.xxx, 0.18f.xxx,
-      0.0f, 1.0f,
-      RENODX_IS_HDR ? renodx::tonemap::psychov::CUSTOM_PSYCHO31_TARGET_GAMUT_BT2020
-                    : renodx::tonemap::psychov::CUSTOM_PSYCHO31_TARGET_GAMUT_BT709,
-      1.0f, 1.0f, 0.5f, 0.0f,
-      renodx::tonemap::psychov::PSYCHO30_SOURCE_BOUNDARY_BT2020, 1.0f);
+float3 ApplyPsychoV35(float3 graded_bt2020, float2 baseline) {
+  if (RENODX_TONE_MAP_EXPOSURE <= 0.0f) return 0.0f;
+  float3 color = renodx::color::bt709::from::BT2020(max(graded_bt2020, 0.0f)) * RENODX_TONE_MAP_EXPOSURE;
+  float y = dot(renodx::tonemap::psychov::PSYCHO35_YF_WEIGHTS,
+      mul(renodx::tonemap::psychov::PSYCHO35_BT709_TO_LMS_MAT, color));
+  if (y <= 0.0f) return 0.0f;
+  float anchor_y = renodx::tonemap::psychov::PSYCHO35_D65_WHITE_YF * baseline.x;
+  float stops = log2(y / anchor_y);
+  if (RENODX_TONE_MAP_FLARE > 0.0f && y < anchor_y) {
+    float ratio = y / anchor_y;
+    float flare = 0.1f * pow(RENODX_TONE_MAP_FLARE, 10.0f);
+    float exponent = 1.0f + exp2(-ratio / (1.0f - ratio)) * flare / (ratio + flare);
+    float flared_y = anchor_y * pow(ratio, exponent);
+    if (flared_y <= 0.0f) return 0.0f;
+    color *= flared_y / y;
+    y = flared_y;
+  }
+  if (RENODX_TONE_MAP_SHADOWS < 1.0f && y < anchor_y) {
+    // The subtractive shadow curve can cross zero before V35's logarithmic response.
+    float ratio = y / anchor_y;
+    float blend = saturate(log2(ratio) / -4.0f);
+    blend = blend * blend * blend * (blend * (blend * 6.0f - 15.0f) + 10.0f);
+    float target_y = y * (1.0f + anchor_y * anchor_y)
+        - anchor_y * anchor_y * anchor_y * pow(ratio, RENODX_TONE_MAP_SHADOWS);
+    if (lerp(y, target_y, blend) <= 0.0f) return 0.0f;
+  }
+  float purity = RENODX_TONE_MAP_SATURATION
+      * (1.0f + (RENODX_TONE_MAP_HIGHLIGHT_SATURATION - 1.0f) * (2.0f / 3.0f) * smoothstep(2.0f, 5.0f, stops))
+      * (1.0f - RENODX_TONE_MAP_DECHROMA * smoothstep(0.0f, 3.0f, stops));
+  float peak = GetSceneToneMapPeak();
+  return renodx::tonemap::psychov::psychotm_test35(
+      color, peak, 1.0f, RENODX_TONE_MAP_HIGHLIGHTS, RENODX_TONE_MAP_SHADOWS,
+      RENODX_TONE_MAP_CONTRAST < 1.0f ? rcp(2.0f - RENODX_TONE_MAP_CONTRAST) : RENODX_TONE_MAP_CONTRAST,
+      max(purity, 0.0f), 1.0f, 100.0f, 1.0f, 1.0f, 0,
+      baseline.y, baseline.x.xxx, min(0.18f, 0.95f * peak).xxx,
+      1.0f, RENODX_IS_HDR ? 1 : 0, 1.0f, 1.0f,
+      renodx::tonemap::psychov::PSYCHO35_SOURCE_BOUNDARY_BT2020, true);
 }
 #endif
