@@ -953,14 +953,16 @@ float3 ApplyVanillaToneMap(float3 _876, bool configure_hdr = false) {
 static const float2 VANILLA_BASELINE = float2(0.1905869246f, 1.0609047413f);
 
 // Use the same mapping for graded and ungraded LUT endpoints.
-float3 ApplyConfiguredToneMap(float3 source_bt2020, float2 baseline) {
+float3 ApplyConfiguredToneMap(float3 source_bt2020, float2 baseline, bool preserve_highlight_hue = true) {
     float3 mapped;
-    if (RENODX_TONE_MAP_TYPE == 0.0f) {
-        float3 native_color = ApplyVanillaToneMap(ApplyVanillaUserGrade(source_bt2020, baseline.x), true);
+    if (CUSTOM_GT_TONEMAP) {
+        float3 graded_bt2020 = ApplyVanillaSaturation(source_bt2020);
+        float3 native_color = ApplyVanillaToneMap(graded_bt2020, true);
         // Preserve native gamut/gamma order; return linear BT.709.
         if ((_4_m1 & 4096u) != 0u)
             mapped = pow(max(renodx::color::bt709::from::BT2020(native_color), 0.0f), _4_m10.xxx);
         else mapped = renodx::color::bt709::from::BT2020(pow(max(native_color, 0.0f), _4_m10.xxx));
+        if (CUSTOM_VANILLA_PLUS && preserve_highlight_hue) mapped = PreserveGTHighlightHue(mapped, graded_bt2020);
     } else {
         mapped = ApplyPsychoV31(source_bt2020, baseline);
     }

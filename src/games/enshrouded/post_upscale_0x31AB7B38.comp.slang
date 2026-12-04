@@ -127,14 +127,29 @@ void comp_main()
         {
             _857 = _840;
         }
+        bool use_lut = (_4_m1 & 4u) != 0u && RENODX_COLOR_GRADE_STRENGTH > 0.0f;
+        float gain_after_lut = 1.0f;
+        if (CUSTOM_GT_TONEMAP) {
+            float gain = GetVanillaTonalGain(renodx::color::y::from::BT709(_857));
+            if (gain > 1.0f && use_lut) {
+                // Carry user gain beyond the native log LUT's last texel through to GT.
+                float channel_peak = renodx::math::Max(_857 * _4_m0);
+                float lut_gain = clamp(58.85664f / max(channel_peak, 1e-8f), 1.0f, gain);
+                gain_after_lut = gain / lut_gain;
+                gain = lut_gain;
+            } else if (gain == 0.0f) {
+                gain_after_lut = 0.0f;
+            }
+            _857 *= gain;
+        }
         float3 _876;
-        if ((_4_m1 & 4u) != 0u)
+        if (use_lut)
         {
             precise float3 _47 = _857 * _4_m0;
             precise float _68 = 0.24416099488735198974609375f / log2(10.0f);
             precise float3 _69 = _47 * 5.555555820465087890625f;
             precise float3 _70 = _69 + 0.04799599945545196533203125f.xxx;
-            precise float3 _71 = log2(_70) * _68;
+            precise float3 _71 = log2(max(_70, 1e-8f)) * _68;
             precise float3 _72 = _71 + 0.3860360085964202880859375f.xxx;
             precise float3 _66 = _72 * _4_m12;
             precise float3 _67 = _4_m11 + _66;
@@ -148,12 +163,14 @@ void comp_main()
         {
             float3 ungraded_bt2020 = renodx::color::bt2020::from::BT709(_857);
             float3 mapped = ApplyConfiguredToneMap(
-                lerp(ungraded_bt2020, _876, RENODX_COLOR_GRADE_STRENGTH), VANILLA_BASELINE);
+                lerp(ungraded_bt2020, _876, RENODX_COLOR_GRADE_STRENGTH) * gain_after_lut, VANILLA_BASELINE);
             if (CUSTOM_VIGNETTE_STRENGTH != 0.0f)
                 mapped *= 1.0f - smoothstep(0.35f, 1.35f, length(_44 * 2.0f - 1.0f)) * 0.75f * CUSTOM_VIGNETTE_STRENGTH;
             if (CUSTOM_GRAIN_STRENGTH != 0.0f)
                 mapped = renodx::effects::ApplyFilmGrain(mapped, _44, _4_m6, CUSTOM_GRAIN_STRENGTH * 0.03f);
             _1162 = LimitSceneColor(mapped);
+            if (CUSTOM_VANILLA_PLUS && use_lut)
+                _1162 = ReduceVanillaLUTSaturation(_1162, _857 * _4_m0, _876);
         }
         float _1180 = _839.w;
         precise float3 _48 = renodx::color::srgb::EncodeSafe(_1162) * _1180;

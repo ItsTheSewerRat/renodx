@@ -35,6 +35,56 @@ float3 LimitSceneColor(float3 color) {
   return color;
 }
 
+float3 ReduceVanillaLUTSaturation(float3 display_color, float3 input_bt709, float3 graded_bt2020) {
+  float input_y = renodx::color::y::from::BT709(input_bt709);
+  float graded_y = renodx::color::y::from::BT2020(graded_bt2020);
+  if (input_y <= 0.0f || graded_y <= 0.0f) return display_color;
+
+  float3 graded_bt709 = renodx::color::bt709::from::BT2020(graded_bt2020);
+  float graded_saturation = 1.0f - renodx::math::Min(graded_bt709) / graded_y;
+  if (graded_saturation <= 0.9f) return display_color;
+
+  float input_saturation = 1.0f - renodx::math::Min(input_bt709) / input_y;
+  float retained = clamp(input_saturation / graded_saturation, 1.0f / 1.05f, 1.0f);
+  float reduction = (1.0f - retained) * smoothstep(0.9f, 1.0f, graded_saturation) * RENODX_COLOR_GRADE_STRENGTH;
+  float display_y = RENODX_IS_HDR ? renodx::color::y::from::BT2020(display_color)
+                                  : renodx::color::y::from::BT709(display_color);
+  return lerp(display_color, display_y.xxx, reduction);
+}
+
+static const float2 D65_UV = float2(0.19783001f, 0.46831999f);
+
+float2 ChromaUV(float3 xyz) {
+  return float2(4.0f, 9.0f) * xyz.xy / max(dot(xyz, float3(1.0f, 15.0f, 3.0f)), 1e-8f) - D65_UV;
+}
+
+float3 PreserveGTHighlightHue(float3 mapped_bt709, float3 graded_bt2020) {
+  float3 xyz = renodx::color::xyz::from::BT709(mapped_bt709);
+  float start = RENODX_IS_HDR ? 1.0f : 0.5f;
+  float peak = GetSceneToneMapPeak();
+  if (xyz.y <= start || peak <= start) return mapped_bt709;
+
+  float2 mapped = ChromaUV(xyz);
+  float2 source = ChromaUV(renodx::color::xyz::from::BT2020(graded_bt2020));
+  float mapped_radius = length(mapped);
+  float source_radius = length(source);
+  float chroma_weight = smoothstep(0.002f, 0.01f, min(mapped_radius, source_radius));
+  if (chroma_weight == 0.0f) return mapped_bt709;
+
+  float strength = 0.65f * smoothstep(start, lerp(start, peak, 0.65f), xyz.y) * chroma_weight;
+  float2 direction = lerp(mapped / mapped_radius, source / source_radius, strength);
+  float2 uv = D65_UV + direction * (mapped_radius / max(length(direction), 0.25f));
+  float3 corrected_xyz = float3(9.0f * uv.x, 4.0f * uv.y, 12.0f - 3.0f * uv.x - 20.0f * uv.y);
+  float3 corrected = renodx::color::bt709::from::XYZ(corrected_xyz * (xyz.y / max(4.0f * uv.y, 1e-8f)));
+  if (!RENODX_IS_HDR && RENODX_GAMMA_CORRECTION != 0.0f) {
+    // Keep the native brightness where the 2.2 adjustment runs out of channel headroom.
+    float gain = renodx::color::correct::Gamma(xyz.y, false, 2.2f) / xyz.y;
+    float highest = renodx::math::Max(max(mapped_bt709, corrected)) * gain;
+    corrected = lerp(corrected, mapped_bt709, smoothstep(0.95f, 1.0f, highest));
+  }
+  return corrected;
+}
+
 float3 CorrectHueAndPurityMBGated(
     float3 target_color_bt709,
     float3 reference_color_bt709,
@@ -112,30 +162,49 @@ float3 CorrectHueAndPurityMBGated(
 }
 
 
-// Equal grading anchors preserve the native midgray pivot.
-bool HasVanillaUserGrade() {
-  return !(RENODX_TONE_MAP_EXPOSURE == 1.0f && RENODX_TONE_MAP_HIGHLIGHTS == 1.0f
-      && RENODX_TONE_MAP_SHADOWS == 1.0f && RENODX_TONE_MAP_CONTRAST == 1.0f
-      && RENODX_TONE_MAP_FLARE == 0.0f && RENODX_TONE_MAP_SATURATION == 1.0f
-      && RENODX_TONE_MAP_HIGHLIGHT_SATURATION == 1.0f && RENODX_TONE_MAP_DECHROMA == 0.0f);
+float GetVanillaTonalGain(float scene_y) {
+  if (scene_y <= 0.0f || RENODX_TONE_MAP_EXPOSURE == 0.0f
+      || (RENODX_TONE_MAP_HIGHLIGHTS == 1.0f && RENODX_TONE_MAP_SHADOWS == 1.0f
+          && RENODX_TONE_MAP_CONTRAST == 1.0f && RENODX_TONE_MAP_FLARE == 0.0f))
+    return RENODX_TONE_MAP_EXPOSURE;
+
+  const float gray = 0.18f;
+  float y = scene_y;
+  if (RENODX_TONE_MAP_CONTRAST != 1.0f || RENODX_TONE_MAP_FLARE != 0.0f) {
+    float relative_y = y / gray;
+    float flare = 0.1f * pow(RENODX_TONE_MAP_FLARE, 10.0f);
+    y = gray * pow(relative_y, RENODX_TONE_MAP_CONTRAST * (1.0f + flare / relative_y));
+  }
+  if (y > gray && RENODX_TONE_MAP_HIGHLIGHTS != 1.0f) {
+    float highlighted = gray * pow(y / gray, RENODX_TONE_MAP_HIGHLIGHTS);
+    y = RENODX_TONE_MAP_HIGHLIGHTS > 1.0f ? lerp(y, highlighted, min(y, 10.0f)) : highlighted;
+  }
+  if (y > 0.0f && y < gray && RENODX_TONE_MAP_SHADOWS != 1.0f) {
+    float shadows = RENODX_TONE_MAP_SHADOWS - 1.0f;
+    float delta = gray * gray * (gray * pow(y / gray, 1.0f - abs(shadows)) - y);
+    y = max(y + sign(shadows) * delta, 0.0f);
+  }
+  return RENODX_TONE_MAP_EXPOSURE * (y / scene_y);
 }
 
-float3 ApplyVanillaUserGrade(float3 source_bt2020, float anchor) {
-  if (!HasVanillaUserGrade()) return source_bt2020;
-  float3 input_lms = mul(renodx::tonemap::psychov::PSYCHO30_BT2020_TO_LMS_MAT,
-      max(source_bt2020 * RENODX_TONE_MAP_EXPOSURE, 0.0f));
-  if (all(input_lms == 0.0f)) return 0.0f;
-  float3 anchor_lms = renodx::tonemap::psychov::PSYCHO30_D65_WHITE_LMS * anchor;
-  float3 unused_tonal_input;
-  float3 graded_lms = renodx::tonemap::psychov::custom_psycho31_GradeLMS(
-      input_lms,
-      anchor_lms, anchor_lms,
-      RENODX_TONE_MAP_HIGHLIGHTS, RENODX_TONE_MAP_SHADOWS, RENODX_TONE_MAP_CONTRAST,
-      0.10f * pow(RENODX_TONE_MAP_FLARE, 10.0f), 1.0f, 1.0f,
-      RENODX_TONE_MAP_SATURATION, RENODX_TONE_MAP_HIGHLIGHT_SATURATION,
-      RENODX_TONE_MAP_DECHROMA, 0.0f, unused_tonal_input);
-  return renodx::color::bt2020::from::BT709(
-      mul(renodx::tonemap::psychov::PSYCHO30_LMS_TO_BT709_MAT, graded_lms));
+float3 ApplyVanillaSaturation(float3 color_bt2020) {
+  float saturation = RENODX_TONE_MAP_SATURATION;
+  float highlights = RENODX_TONE_MAP_HIGHLIGHT_SATURATION - 1.0f;
+  if (saturation == 1.0f && highlights == 0.0f && RENODX_TONE_MAP_DECHROMA == 0.0f)
+    return color_bt2020;
+
+  float relative_y = saturate(renodx::color::y::from::BT2020(color_bt2020) / 100.0f);
+  if (RENODX_TONE_MAP_DECHROMA > 0.0f && relative_y > 0.0f)
+    saturation *= 1.0f - pow(relative_y, 1.0f - RENODX_TONE_MAP_DECHROMA);
+  if (highlights != 0.0f) {
+    float rolloff = pow(1.0f - relative_y, 100.0f * abs(highlights));
+    saturation *= highlights > 0.0f ? 2.0f - rolloff : rolloff;
+  }
+  // Scaling MacLeod-Boynton chroma at fixed L+M is a linear mix with the D65 gray of equal L+M.
+  const float3x3 to_lms = renodx::color::macleod_boynton::BT2020_TO_LMS_WEIGHTED_MAT;
+  const float3 l_plus_m = to_lms[0] + to_lms[1];
+  float gray = dot(color_bt2020, l_plus_m / dot(l_plus_m, float3(1.0f)));
+  return renodx::color::bt2020::clamp::AP1(lerp(gray.xxx, color_bt2020, saturation));
 }
 
 // Convert the linear BT.2020 LUT output without clipping negative BT.709 components.

@@ -140,8 +140,13 @@ static void Configure(renodx::utils::settings::Settings* settings) {
         } else if (setting->value_type == SettingValueType::BOOLEAN) {
           format = (setting->value_as_int == 0 ? "Off" : "On");
         }
-        changed = ImGui::SliderInt(control_label.c_str(), &setting->value_as_int, static_cast<int>(setting->min),
+        // Slider positions differ from the saved ToneMapType IDs.
+        constexpr std::array<int, 3> tone_map_order = {0, 2, 1};
+        const bool tone_mapper = setting->key == "ToneMapType";
+        int position = tone_mapper ? tone_map_order[std::clamp(setting->value_as_int, 0, 2)] : setting->value_as_int;
+        changed = ImGui::SliderInt(control_label.c_str(), &position, static_cast<int>(setting->min),
                                    static_cast<int>(setting->GetMax()), format, ImGuiSliderFlags_NoInput);
+        if (changed) setting->value_as_int = tone_mapper ? tone_map_order[position] : position;
       }
       if (ImGui::CalcTextSize(setting->label.c_str()).x > label_width) {
         ImGui::SetItemTooltip("%s", setting->label.c_str());

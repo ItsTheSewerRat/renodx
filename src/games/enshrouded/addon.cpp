@@ -66,11 +66,11 @@ renodx::utils::settings::Settings settings = [] {
   for (auto* setting : default_settings) {
     if (setting->key != "SettingsMode") setting->is_enabled = []() { return !(renodx::utils::settings::preset_index == 0); };
     if (setting->key == "ToneMapType") {
-      setting->labels = {"Vanilla", "PsychoV31"};
+      setting->labels = {"Vanilla", "PsychoV31", "Vanilla+"};
       setting->default_value = 1.0f;
-      setting->parse = [](float value) { return value == 0.0f ? 0.0f : 1.0f; };
+      setting->parse = [](float value) { return value; };
       setting->is_visible = []() { return true; };
-      setting->tooltip = "Selects the tone mapper.";
+      setting->tooltip = "Vanilla+ reduces excess scene saturation and preserves highlight hues.";
     } else if (setting->key == "ToneMapPeakNits") {
       setting->default_value = 1000.0f;
       setting->can_reset = true;
