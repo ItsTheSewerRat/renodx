@@ -92,9 +92,10 @@ struct PushData {
 PushData gPush;
 
 #define shader_injection                     gPush.shader_injection
-#define RENODX_PEAK_WHITE_NITS               shader_injection.peak_white_nits
-#define RENODX_DIFFUSE_WHITE_NITS            shader_injection.diffuse_white_nits
-#define RENODX_GRAPHICS_WHITE_NITS           shader_injection.graphics_white_nits
+#define RENODX_IS_HDR                        (shader_injection.output_encoding == 4.0f)
+#define RENODX_PEAK_WHITE_NITS               (RENODX_IS_HDR ? shader_injection.peak_white_nits : 1.0f)
+#define RENODX_DIFFUSE_WHITE_NITS            (RENODX_IS_HDR ? shader_injection.diffuse_white_nits : 1.0f)
+#define RENODX_GRAPHICS_WHITE_NITS           (RENODX_IS_HDR ? shader_injection.graphics_white_nits : 1.0f)
 #define RENODX_TONE_MAP_TYPE                 shader_injection.tone_map_type
 #define RENODX_TONE_MAP_EXPOSURE             shader_injection.tone_map_exposure
 #define RENODX_TONE_MAP_HIGHLIGHTS           shader_injection.tone_map_highlights

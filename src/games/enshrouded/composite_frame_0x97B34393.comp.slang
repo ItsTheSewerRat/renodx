@@ -54,7 +54,7 @@ void comp_main()
         float4 _171 = _6.SampleLevel(_9, _29, 0.0f);
         float4 _173 = _7.Load(int3(_27, 0u));
         bool custom_hdr = native_transfer == 2 && (_5_m5 & 1u) != 0u;
-        if (custom_hdr) _173.xyz = ScaleUIPremultiplied(_173.xyz, _173.w, (_5_m5 & 4u) != 0u);
+        _173.xyz = ScaleUIPremultiplied(_173.xyz, _173.w, (_5_m5 & 4u) != 0u);
         float _174 = _173.w;
         precise float _30 = 1.0f - _174;
         float _190;

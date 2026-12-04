@@ -48,7 +48,7 @@ void OnPresent(reshade::api::command_queue* queue, reshade::api::swapchain* swap
                const reshade::api::rect*, const reshade::api::rect*, uint32_t,
                const reshade::api::rect*) {
   OnInitSwapchain(swapchain, false);
-  if (!(renodx::utils::settings::preset_index == 0) && shader_injection.output_encoding == 4.0f) {
+  if (!(renodx::utils::settings::preset_index == 0)) {
     enshrouded::effects::Update(queue, custom_shaders);
   }
 }
@@ -76,7 +76,7 @@ renodx::utils::settings::Settings settings = [] {
       setting->default_value = 1.0f;
       setting->parse = [](float value) { return value == 0.0f ? 0.0f : 1.0f; };
       setting->is_visible = []() { return true; };
-      setting->tooltip = "Selects the tone mapper. Requires native HDR.";
+      setting->tooltip = "Selects the tone mapper.";
     } else if (setting->key == "ToneMapPeakNits") {
       setting->default_value = 1000.0f;
       setting->can_reset = true;
@@ -94,6 +94,9 @@ renodx::utils::settings::Settings settings = [] {
       setting->tooltip = "Adds or removes highlight color.";
     } else if (setting->key == "ColorGradeFlare") {
       setting->is_enabled = []() { return !(renodx::utils::settings::preset_index == 0); };
+    }
+    if (setting->key == "ToneMapPeakNits" || setting->key == "ToneMapGameNits" || setting->key == "ToneMapUINits") {
+      setting->is_visible = []() { return enshrouded::menu::native_hdr.load(std::memory_order_relaxed); };
     }
   }
 
@@ -183,7 +186,7 @@ renodx::utils::settings::Settings settings = [] {
               .min = 100.0f,
               .max = 400.0f,
               .format = "%d%%",
-              .is_enabled = []() { return !(renodx::utils::settings::preset_index == 0) && shader_injection.output_encoding == 4.0f; },
+              .is_enabled = []() { return !(renodx::utils::settings::preset_index == 0); },
               .parse = [](float value) {
                 enshrouded::effects::requested_percent.store(static_cast<int>(std::clamp(value, 100.0f, 400.0f)), std::memory_order_relaxed);
                 return value;
@@ -387,7 +390,7 @@ BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
               != enshrouded::effects::SHADERS.end()) {
             shader.on_inject = [](reshade::api::command_list*) { return false; };
             shader.on_replace = [](reshade::api::command_list* cmd_list) {
-              if ((renodx::utils::settings::preset_index == 0) || shader_injection.output_encoding != 4.0f
+              if ((renodx::utils::settings::preset_index == 0)
                   || enshrouded::effects::requested_percent.load(std::memory_order_relaxed) == 100) return false;
               const auto* data = cmd_list->get_device()->get_private_data<enshrouded::effects::DeviceData>();
               return data != nullptr && data->applied_percent.load(std::memory_order_relaxed) != 100;
@@ -395,7 +398,7 @@ BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
             continue;
           }
           shader.on_replace = [hash](reshade::api::command_list* cmd_list) {
-            if ((renodx::utils::settings::preset_index == 0) || shader_injection.output_encoding != 4.0f) return false;
+            if (renodx::utils::settings::preset_index == 0) return false;
             auto* state = renodx::utils::shader::GetCurrentState(cmd_list);
             if (state == nullptr) return false;
             const auto* pipeline = state->stage_states[renodx::utils::shader::COMPUTE_INDEX].pipeline_details;

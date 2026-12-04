@@ -153,24 +153,10 @@ void comp_main()
                 mapped *= 1.0f - smoothstep(0.35f, 1.35f, length(_44 * 2.0f - 1.0f)) * 0.75f * CUSTOM_VIGNETTE_STRENGTH;
             if (CUSTOM_GRAIN_STRENGTH != 0.0f)
                 mapped = renodx::effects::ApplyFilmGrain(mapped, _44, _4_m6, CUSTOM_GRAIN_STRENGTH * 0.03f);
-            _1162 = renodx::color::bt2020::from::BT709(LimitSceneColor(mapped));
+            _1162 = LimitSceneColor(mapped);
         }
-        float3 _1172;
-        if ((_4_m1 & 4096u) != 0u)
-        {
-            _1172 = max(mul(float3x3(float3(1.6604959964752197265625f, -0.5876560211181640625f, -0.072839997708797454833984375f), float3(-0.124546997249126434326171875f, 1.132894992828369140625f, -0.008348000235855579376220703125f), float3(-0.01815400086343288421630859375f, -0.100597001612186431884765625f, 1.118751049041748046875f)), _1162), 0.0f.xxx);
-        }
-        else
-        {
-            _1172 = _1162;
-        }
-        // Native gamma was applied inside ApplyConfiguredToneMap exactly once.
-        float3 _1176 = max(_1172, 0.0f);
-        precise float3 _533 = pow(_1176, 0.4166666567325592041015625f.xxx) * 1.05499994754791259765625f;
-        precise float3 _534 = _533 - 0.054999999701976776123046875f.xxx;
-        precise float3 _535 = _1176 * 12.9200000762939453125f;
         float _1180 = _839.w;
-        precise float3 _48 = lerp(_535, _534, step(0.003130800090730190277099609375f.xxx, _1176)) * _1180;
+        precise float3 _48 = renodx::color::srgb::EncodeSafe(_1162) * _1180;
         float _1192;
         float3 _1193;
         if ((_4_m1 & 8u) != 0u)

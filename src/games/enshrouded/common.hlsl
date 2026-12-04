@@ -16,9 +16,10 @@ float GetSceneToneMapPeak() {
 
 // Limit color in the display gamut, preserving its hue and luminance where possible.
 float3 LimitSceneColor(float3 color) {
-  color = renodx::color::bt2020::from::BT709(color);
+  if (RENODX_IS_HDR) color = renodx::color::bt2020::from::BT709(color);
   float peak = GetSceneToneMapPeak();
-  float y = clamp(renodx::color::y::from::BT2020(color), 0.0f, peak);
+  float y = clamp(RENODX_IS_HDR ? renodx::color::y::from::BT2020(color)
+                              : renodx::color::y::from::BT709(color), 0.0f, peak);
   float3 chroma = color - y.xxx;
   float scale = 1.0f;
   [unroll]
@@ -26,8 +27,7 @@ float3 LimitSceneColor(float3 color) {
     if (chroma[channel] > 0.000001f) scale = min(scale, (peak - y) / chroma[channel]);
     else if (chroma[channel] < -0.000001f) scale = min(scale, -y / chroma[channel]);
   }
-  color = y.xxx + chroma * saturate(scale);
-  return renodx::color::bt709::from::BT2020(color);
+  return y.xxx + chroma * saturate(scale);
 }
 
 float3 CorrectHueAndPurityMBGated(
@@ -145,7 +145,8 @@ float3 ApplyPsychoV31(float3 graded_bt2020, float2 baseline) {
       RENODX_TONE_MAP_SATURATION, RENODX_TONE_MAP_HIGHLIGHT_SATURATION,
       RENODX_TONE_MAP_DECHROMA, baseline.x.xxx, 0.18f.xxx,
       RENODX_GAMMA_CORRECTION, 1.0f,
-      renodx::tonemap::psychov::CUSTOM_PSYCHO31_TARGET_GAMUT_BT2020,
+      RENODX_IS_HDR ? renodx::tonemap::psychov::CUSTOM_PSYCHO31_TARGET_GAMUT_BT2020
+                    : renodx::tonemap::psychov::CUSTOM_PSYCHO31_TARGET_GAMUT_BT709,
       1.0f, 1.0f, 0.5f, 0.0f,
       renodx::tonemap::psychov::PSYCHO30_SOURCE_BOUNDARY_BT2020, 1.0f);
 }
