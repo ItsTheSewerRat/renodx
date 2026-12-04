@@ -97,6 +97,8 @@ PushData gPush;
 #define RENODX_DIFFUSE_WHITE_NITS            (RENODX_IS_HDR ? shader_injection.diffuse_white_nits : 1.0f)
 #define RENODX_GRAPHICS_WHITE_NITS           (RENODX_IS_HDR ? shader_injection.graphics_white_nits : 1.0f)
 #define RENODX_TONE_MAP_TYPE                 shader_injection.tone_map_type
+#define CUSTOM_VANILLA_PLUS                  (RENODX_TONE_MAP_TYPE == 2.0f)
+#define CUSTOM_GT_TONEMAP                    (RENODX_TONE_MAP_TYPE == 0.0f || CUSTOM_VANILLA_PLUS)
 #define RENODX_TONE_MAP_EXPOSURE             shader_injection.tone_map_exposure
 #define RENODX_TONE_MAP_HIGHLIGHTS           shader_injection.tone_map_highlights
 #define RENODX_TONE_MAP_SHADOWS              shader_injection.tone_map_shadows

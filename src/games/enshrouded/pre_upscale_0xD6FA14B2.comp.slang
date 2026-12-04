@@ -155,8 +155,9 @@ void comp_main()
                     float peak_luminance = 0.0f;
                     [unroll] for (uint i = 0u; i < 4u; ++i)
                         peak_luminance = max(peak_luminance, renodx::color::y::from::BT709(_144[i] * _4_m7));
+                    float graded_peak = CUSTOM_GT_TONEMAP ? peak_luminance * GetVanillaTonalGain(peak_luminance) : peak_luminance;
                     nits_per_scene_luminance = max(renodx::color::y::from::BT709(
-                        ApplyConfiguredToneMap(peak_luminance.xxx, VANILLA_BASELINE)), 0.0f)
+                        ApplyConfiguredToneMap(graded_peak.xxx, VANILLA_BASELINE, false)), 0.0f)
                         * RENODX_DIFFUSE_WHITE_NITS / max(peak_luminance, 0.0001f);
                 }
                 float gate_end_nits = max(min(RENODX_DIFFUSE_WHITE_NITS * 2.0f, RENODX_PEAK_WHITE_NITS),
