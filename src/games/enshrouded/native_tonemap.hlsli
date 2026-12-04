@@ -964,16 +964,13 @@ float3 ApplyConfiguredToneMap(float3 source_bt2020, float2 baseline, bool preser
         else mapped = renodx::color::bt709::from::BT2020(pow(max(native_color, 0.0f), _4_m10.xxx));
         if (CUSTOM_VANILLA_PLUS && preserve_highlight_hue) mapped = PreserveGTHighlightHue(mapped, graded_bt2020);
     } else {
-        mapped = ApplyPsychoV31(source_bt2020, baseline);
+        mapped = ApplyPsychoV35(source_bt2020, baseline);
     }
     if (RENODX_TONE_MAP_HUE_SHIFT != 0.0f || RENODX_PER_CHANNEL_BLOWOUT_RESTORATION != 0.0f) {
         // This reference shoulder is independent of native midgray calibration.
         float3 reference = renodx::color::bt709::from::AP1(renodx::tonemap::ReinhardPiecewise(
             renodx::color::ap1::from::BT709(mapped), 2.0f, 0.18f));
-        mapped = CorrectHueAndPurityMBGated(mapped,
-            reference,
-            RENODX_TONE_MAP_HUE_SHIFT, 0.5f, 1.0f,
-            RENODX_PER_CHANNEL_BLOWOUT_RESTORATION, 1.0f);
+        mapped = ApplyColorCorrection(mapped, reference, RENODX_TONE_MAP_HUE_SHIFT, RENODX_PER_CHANNEL_BLOWOUT_RESTORATION);
     }
     return mapped;
 }
