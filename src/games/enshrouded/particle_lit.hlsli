@@ -35,13 +35,9 @@ struct _88
 struct _90
 {
     float3 _m0;
-#ifdef PARTICLE_EXPLICIT_PADDING
     float _padding0;
-#endif
     float3 _m1;
-#ifdef PARTICLE_EXPLICIT_PADDING
     float _padding1;
-#endif
     _86 _m2;
     _85 _m3;
     float4 _m4;
