@@ -9,6 +9,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstring>
 #include <cwchar>
 #include <deque>
@@ -39,12 +40,19 @@
 #include "../../utils/state.hpp"
 #include "../../utils/swapchain.hpp"
 #include "./frame_generation.hpp"
+#include "./steam_swapchain.hpp"
+#include "./performance.hpp"
 #include "./renderer_guard.hpp"
 #include "./shared.h"
+#include "./owned_lut.hpp"
+#include "./full_gtao.hpp"
+#include "./full_ssr.hpp"
+#include "./full_dof.hpp"
 #include "./ui/hud_regions.h"
 #include "./ui/hud_notifications.hpp"
 #include "./ui/hud_texture_bindings.hpp"
 #include "./ui/hud_timer.hpp"
+#include "./ui/raster_state.hpp"
 
 namespace {
 
@@ -58,8 +66,22 @@ using VfxTextureViews = std::array<uint64_t, kVfxTextureBindingCount>;
 
 std::shared_mutex vulkan_descriptor_mutex;
 std::unordered_map<uint64_t, VfxTextureViews> vulkan_descriptor_images;
-std::unordered_map<uint64_t, uint64_t> vulkan_graphics_descriptor_set_1;
-std::unordered_map<uint64_t, VfxTextureViews> vulkan_graphics_push_images_set_1;
+
+struct __declspec(uuid("2756ac75-70ce-457c-9cf6-8eff47c84fe1")) VfxCommandListDescriptors {
+  std::shared_mutex mutex;
+  uint64_t table = 0u;
+  VfxTextureViews pushed = {};
+};
+
+void OnInitVfxCommandList(reshade::api::command_list* cmd_list) {
+  if (cmd_list->get_device()->get_api() != reshade::api::device_api::vulkan) return;
+  cmd_list->create_private_data<VfxCommandListDescriptors>();
+}
+
+void OnDestroyVfxCommandList(reshade::api::command_list* cmd_list) {
+  if (cmd_list->get_device()->get_api() != reshade::api::device_api::vulkan) return;
+  cmd_list->destroy_private_data<VfxCommandListDescriptors>();
+}
 
 size_t GetTrackedVfxTextureBindingIndex(uint32_t binding) {
   switch (binding) {
@@ -115,6 +137,7 @@ void OnBindVfxDescriptorTables(
     uint32_t first,
     uint32_t count,
     const reshade::api::descriptor_table* tables) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::VFX_DESCRIPTORS);
   if (!endfield::renderer::IsSupported(cmd_list->get_device())) return;
   if (stages != reshade::api::shader_stage::all_graphics
       || first > 1u
@@ -122,10 +145,11 @@ void OnBindVfxDescriptorTables(
     return;
   }
 
-  const uint64_t command_buffer = GetCommandListKey(cmd_list);
-  const std::lock_guard lock(vulkan_descriptor_mutex);
-  vulkan_graphics_descriptor_set_1[command_buffer] = tables[1u - first].handle;
-  vulkan_graphics_push_images_set_1.erase(command_buffer);
+  auto* state = cmd_list->get_private_data<VfxCommandListDescriptors>();
+  if (state == nullptr) return;
+  const std::lock_guard lock(state->mutex);
+  state->table = tables[1u - first].handle;
+  state->pushed.fill(0u);
 }
 
 void OnPushVfxDescriptors(
@@ -134,6 +158,7 @@ void OnPushVfxDescriptors(
     reshade::api::pipeline_layout,
     uint32_t set,
     const reshade::api::descriptor_table_update& update) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::VFX_DESCRIPTORS);
   if (!endfield::renderer::IsSupported(cmd_list->get_device())) return;
   if (stages != reshade::api::shader_stage::all_graphics
       || set != 1u
@@ -147,21 +172,17 @@ void OnPushVfxDescriptors(
     return;
   }
 
-  const uint64_t command_buffer = GetCommandListKey(cmd_list);
-  const std::lock_guard lock(vulkan_descriptor_mutex);
-  vulkan_graphics_descriptor_set_1.erase(command_buffer);
-  auto& images = vulkan_graphics_push_images_set_1[command_buffer];
+  auto* state = cmd_list->get_private_data<VfxCommandListDescriptors>();
+  if (state == nullptr) return;
+  const std::lock_guard lock(state->mutex);
+  state->table = 0u;
   const uint64_t image_view = update.type
                                       == reshade::api::descriptor_type::texture_shader_resource_view
                                   ? static_cast<const reshade::api::resource_view*>(update.descriptors)[0].handle
                                   : static_cast<const reshade::api::sampler_with_resource_view*>(
                                         update.descriptors)[0]
                                         .view.handle;
-  images[GetTrackedVfxTextureBindingIndex(update.binding)] = image_view;
-  if (image_view == 0u
-      && std::ranges::all_of(images, [](uint64_t view) { return view == 0u; })) {
-    vulkan_graphics_push_images_set_1.erase(command_buffer);
-  }
+  state->pushed[GetTrackedVfxTextureBindingIndex(update.binding)] = image_view;
 }
 
 // Cache bindings while disabled because Vulkan cannot query them later.
@@ -169,6 +190,7 @@ bool OnUpdateVfxDescriptorTables(
     reshade::api::device* device,
     uint32_t count,
     const reshade::api::descriptor_table_update* updates) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::VFX_DESCRIPTORS);
   if (!endfield::renderer::IsSupported(device)) return false;
   std::unique_lock lock(vulkan_descriptor_mutex, std::defer_lock);
   for (uint32_t i = 0u; i < count; ++i) {
@@ -205,6 +227,7 @@ bool OnCopyVfxDescriptorTables(
     reshade::api::device* device,
     uint32_t count,
     const reshade::api::descriptor_table_copy* copies) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::VFX_DESCRIPTORS);
   if (!endfield::renderer::IsSupported(device)) return false;
   std::unique_lock lock(vulkan_descriptor_mutex, std::defer_lock);
   for (uint32_t i = 0u; i < count; ++i) {
@@ -242,6 +265,7 @@ bool OnCopyVfxDescriptorTables(
 renodx::mods::shader::CustomShaders custom_shaders;
 
 bool UpgradePostProcessTarget(reshade::api::command_list* cmd_list) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::HDR_TARGET);
   const auto rtvs = renodx::utils::swapchain::GetRenderTargets(cmd_list);
   // These full-screen passes overwrite one color target, without scene depth.
   if (rtvs.size() != 1u) return true;
@@ -265,7 +289,7 @@ void InitializeCustomShaders() {
   // Activate only known HDR post-process outputs. Other RGBA8 resources,
   // including persistent snow data, remain on their original images.
   constexpr uint32_t post_process_shaders[] = {
-      // DirectX 11 patch 1.6 tone-map variants and the post-process blit.
+      // DirectX 11 tone-map variants and the post-process blit.
       0x074841A9u, 0x0F702CB3u, 0x23E7EEC0u, 0x30CF8A9Du,
       0x329E61C7u, 0x37FE23EBu, 0x448B103Eu, 0x491BF8C1u,
       0x55FF5FF1u, 0x56BB70CFu, 0x592886D6u, 0x6D35CF71u,
@@ -339,6 +363,8 @@ void InitializeCustomShaders() {
 
 ShaderInjectData shader_injection;
 static_assert(sizeof(ShaderInjectData) == 64u * sizeof(float));
+static_assert(offsetof(ShaderInjectData, color_correction_method) == 22u * sizeof(float));
+static_assert(offsetof(ShaderInjectData, color_grade_strength) == 62u * sizeof(float));
 
 // Keep the fullscreen output pass on a compact push-constant payload while
 // game shader injection uses RenoDX's official Vulkan push-constant path.
@@ -455,6 +481,7 @@ void UpdateReshadeResolutionUniforms(
     reshade::api::effect_runtime* runtime,
     uint32_t width,
     uint32_t height) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::RESHADE_UNIFORMS);
   if (width == 0u || height == 0u) return;
 
   const std::lock_guard lock(resolution_uniform_cache_mutex);
@@ -539,12 +566,27 @@ static bool bypass_render_active = false;
 
 static int pending_grading_preset = -1;
 static float active_grading_preset = 3.f;
-static float prev_tone_map_type = -1.f;
-static std::atomic_uint64_t tone_mapper_warning_until = 0;
-constexpr float VANILLA_HUE_SHIFT = 85.f;
+static float auto_color_correction_defaults = 0.f;
+
+
+constexpr float VANILLA_HUE_SHIFT = 100.f;
 constexpr float VANILLA_PER_CHANNEL_BLOWOUT = 75.f;
-constexpr float PSYCHOV_HUE_SHIFT = 75.f;
-constexpr float PSYCHOV_PER_CHANNEL_BLOWOUT = 15.f;
+constexpr float PSYCHOV_PER_CHANNEL_BLOWOUT = 45.f;
+
+// Applying values requires the settings lock; UI change callbacks already hold it.
+void RefreshColorCorrectionDefaults(bool apply = false) {
+  const float mode = renodx::utils::settings::FindSetting("ToneMapType")->GetValue();
+  renodx::utils::settings::FindSetting("ToneMapHueShift")->default_value =
+      (mode == 0.f ? 0.f : VANILLA_HUE_SHIFT);
+  renodx::utils::settings::FindSetting("ToneMapPerChannelBlowout")->default_value =
+      (mode == 0.f ? 0.f : (mode >= 2.f ? PSYCHOV_PER_CHANNEL_BLOWOUT : VANILLA_PER_CHANNEL_BLOWOUT));
+  if (apply) {
+    for (const auto* key : {"ToneMapHueShift", "ToneMapPerChannelBlowout"}) {
+      auto* setting = renodx::utils::settings::FindSetting(key);
+      setting->Set(setting->default_value)->Write();
+    }
+  }
+}
 
 void OnReshadeBeginEffects(reshade::api::effect_runtime* runtime,
                            reshade::api::command_list* cmd_list,
@@ -567,6 +609,7 @@ void OnReshadeFinishEffects(reshade::api::effect_runtime* runtime,
 }
 
 bool ExecuteReshadeEffects(reshade::api::command_list* cmd_list) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::RESHADE_EFFECTS);
   if (current_render_reshade_before_ui == 0.f) return true;
   if (!UsingSwapchainUtil()) return true;
 
@@ -618,7 +661,7 @@ struct UiDrawDetectionState {
   uint64_t hud_target = 0;
 };
 
-std::mutex ui_draw_detection_mutex;
+std::shared_mutex ui_draw_detection_mutex;
 std::unordered_map<uint64_t, UiDrawDetectionState> ui_draw_detection_states;
 
 struct HudControl {
@@ -640,15 +683,25 @@ std::array hud_controls = {
 int hud_hovered = -1;
 int hud_button_hovered = -1;
 std::array<double, ENDFIELD_HUD_BUTTON_COUNT> hud_button_deadlines = {};
+// Mode 0 inherits the group; modes 1-3 are Visible, Hidden and Auto-hide.
+std::array<HudControl, ENDFIELD_HUD_BUTTON_COUNT> hud_button_controls = {};
 uint32_t hud_revealed_buttons = 0u;
 float hud_render_aspect = 16.f / 9.f;
 int dialogue_button_hovered = -1;
 float hud_individual_reveal = 1.f;
 std::array<float, 2> hud_reveal_notification = {};
-std::array<float, 4> dialogue_control_hidden = {};
+std::array<float, 7> dialogue_control_hidden = {};
 std::array<float, 4> dialogue_reveal_hover = {1.f, 1.f, 1.f, 1.f};
 bool hud_input_allowed = false;
-constexpr std::array<uint32_t, 9> HUD_PIXEL_SHADERS = {
+bool hud_parameters_dirty = true;
+float hud_draw_flags = 0.f;
+constexpr std::array<uint32_t, 14> HUD_PIXEL_SHADERS = {
+    0x232941F1u,  // Minimap overlay can appear after teleport, between the map and HUD controls.
+    // 1.7 material layouts; keep the older permutations registered too.
+    0x254D41B3u,
+    0x75E6955Eu,
+    0xFF6B00AAu,
+    0xF5928914u,
     0xF4A6C85Fu,
     0x69A9ACA9u,
     0xDED9BC60u,
@@ -660,9 +713,10 @@ constexpr std::array<uint32_t, 9> HUD_PIXEL_SHADERS = {
     0x39F4860Cu,
 };
 
-constexpr std::array<uint32_t, 10> DX11_HUD_PIXEL_SHADERS = {
+constexpr std::array<uint32_t, 14> DX11_HUD_PIXEL_SHADERS = {
     0x974511A9u, 0x00D12E71u, 0xF06C821Fu, 0xF3506A1Fu, 0x4164EEF8u,
     0xCC7DD71Au, 0x45D804E5u, 0xF16C9B1Fu, 0xECB4AA48u, 0x1A1413EDu,
+    0x437C0FE2u, 0x7BA34F42u, 0xEE37CC28u, 0xB59F3BF1u,
 };
 
 struct VfxBoostMatch {
@@ -757,7 +811,11 @@ std::unordered_map<uint64_t, uint64_t> vfx_view_resources;
 std::array<uint32_t, vfx_boost_matches.size()> vfx_match_view_counts = {};
 std::mutex vfx_readback_mutex;
 std::unordered_set<uint64_t> vfx_readback_seen;
-std::deque<uint64_t> vfx_pending_readbacks;
+struct VfxPendingReadback {
+  reshade::api::resource_view view;
+  reshade::api::resource resource;
+};
+std::deque<VfxPendingReadback> vfx_pending_readbacks;
 
 struct VfxReadbackState {
   reshade::api::device* device = nullptr;
@@ -784,8 +842,8 @@ void SetVfxBoostTrackingEnabled(bool enabled) {
 
   {
     const std::lock_guard lock(vfx_readback_mutex);
-    for (const uint64_t image_view : vfx_pending_readbacks) {
-      vfx_readback_seen.erase(image_view);
+    for (const auto& pending : vfx_pending_readbacks) {
+      vfx_readback_seen.erase(pending.view.handle);
     }
     vfx_pending_readbacks.clear();
     if (vfx_readback_state.image_view == 0u) {
@@ -796,10 +854,11 @@ void SetVfxBoostTrackingEnabled(bool enabled) {
 
 void ClearVfxCommandListDescriptors(reshade::api::command_list* cmd_list) {
   if (!endfield::renderer::IsSupported(cmd_list->get_device())) return;
-  const uint64_t command_buffer = GetCommandListKey(cmd_list);
-  const std::lock_guard lock(vulkan_descriptor_mutex);
-  vulkan_graphics_descriptor_set_1.erase(command_buffer);
-  vulkan_graphics_push_images_set_1.erase(command_buffer);
+  auto* state = cmd_list->get_private_data<VfxCommandListDescriptors>();
+  if (state == nullptr) return;
+  const std::lock_guard lock(state->mutex);
+  state->table = 0u;
+  state->pushed.fill(0u);
 }
 
 void ClearUiDrawDetectionState(reshade::api::command_list* cmd_list) {
@@ -887,6 +946,7 @@ void RemoveCachedVfxTextureViewLocked(uint64_t image_view) {
 bool TryCacheVfxTextureCrc(
     reshade::api::device* device,
     reshade::api::resource_view view) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::VFX_DISCOVERY);
   const auto resource = device->get_resource_from_view(view);
   if (resource.handle == 0u) return false;
   const auto desc = device->get_resource_desc(resource);
@@ -950,19 +1010,38 @@ void OnDestroyVfxResourceView(
 
   {
     const std::lock_guard lock(vfx_readback_mutex);
-    vfx_readback_seen.erase(view.handle);
-    std::erase(vfx_pending_readbacks, view.handle);
-    if (vfx_readback_state.image_view == view.handle) {
-      vfx_readback_state.canceled = true;
-    }
-    if (vfx_pending_readbacks.empty()
-        && vfx_readback_state.image_view == 0u) {
-      vfx_readback_work_pending.store(false, std::memory_order_relaxed);
+    if (vfx_readback_state.device == device) {
+      vfx_readback_seen.erase(view.handle);
+      std::erase_if(vfx_pending_readbacks, [view](const auto& pending) {
+        return pending.view.handle == view.handle;
+      });
+      if (vfx_readback_state.image_view == view.handle) {
+        vfx_readback_state.canceled = true;
+      }
+      if (vfx_pending_readbacks.empty()
+          && vfx_readback_state.image_view == 0u) {
+        vfx_readback_work_pending.store(false, std::memory_order_relaxed);
+      }
     }
   }
 
   const std::lock_guard lock(vfx_texture_mutex);
   RemoveCachedVfxTextureViewLocked(view.handle);
+}
+
+// The caller holds vfx_readback_mutex. Cancellation suppresses CPU consumption;
+// only the fence establishes that the GPU no longer references the source.
+void WaitForPendingVfxReadback() {
+  auto* device = vfx_readback_state.device;
+  if (device == nullptr || vfx_readback_state.image_view == 0u) return;
+  vfx_readback_state.canceled = true;
+  if (device->get_completed_fence_value(vfx_readback_state.fence)
+          < vfx_readback_state.fence_value
+      && !device->wait(vfx_readback_state.fence, vfx_readback_state.fence_value)) {
+    vfx_readback_state.failed = true;
+    reshade::log::message(reshade::log::level::error,
+                          "Endfield: VFX readback fence wait failed during resource destruction.");
+  }
 }
 
 void OnDestroyVfxResource(
@@ -976,8 +1055,21 @@ void OnDestroyVfxResource(
 
   {
     const std::lock_guard lock(vfx_readback_mutex);
-    if (vfx_readback_state.resource.handle == resource.handle) {
-      vfx_readback_state.canceled = true;
+    if (vfx_readback_state.device == device) {
+      // Vulkan permits a view to outlive its image. Remove pending work by image
+      // as well as by view, before any later present can query the dead handle.
+      std::erase_if(vfx_pending_readbacks, [resource](const auto& pending) {
+        if (pending.resource.handle != resource.handle) return false;
+        vfx_readback_seen.erase(pending.view.handle);
+        return true;
+      });
+      if (vfx_readback_state.resource.handle == resource.handle) {
+        WaitForPendingVfxReadback();
+      }
+      if (vfx_pending_readbacks.empty()
+          && vfx_readback_state.image_view == 0u) {
+        vfx_readback_work_pending.store(false, std::memory_order_relaxed);
+      }
     }
   }
 
@@ -1010,18 +1102,17 @@ reshade::api::resource_view GetBoundVfxTextureView(
   const size_t binding_index = GetTrackedVfxTextureBindingIndex(binding);
   if (binding_index == kVfxTextureBindingCount) return {0u};
 
-  const uint64_t command_buffer = GetCommandListKey(cmd_list);
-  const std::shared_lock lock(vulkan_descriptor_mutex);
-
-  const auto pushed = vulkan_graphics_push_images_set_1.find(command_buffer);
-  if (pushed != vulkan_graphics_push_images_set_1.end()
-      && pushed->second[binding_index] != 0u) {
-    return {pushed->second[binding_index]};
+  auto* state = cmd_list->get_private_data<VfxCommandListDescriptors>();
+  if (state == nullptr) return {0u};
+  uint64_t table = 0u;
+  {
+    const std::shared_lock lock(state->mutex);
+    if (state->pushed[binding_index] != 0u) return {state->pushed[binding_index]};
+    table = state->table;
   }
-
-  const auto bound_set = vulkan_graphics_descriptor_set_1.find(command_buffer);
-  if (bound_set == vulkan_graphics_descriptor_set_1.end()) return {0u};
-  const auto descriptors = vulkan_descriptor_images.find(bound_set->second);
+  if (table == 0u) return {0u};
+  const std::shared_lock lock(vulkan_descriptor_mutex);
+  const auto descriptors = vulkan_descriptor_images.find(table);
   if (descriptors == vulkan_descriptor_images.end()) return {0u};
   return {descriptors->second[binding_index]};
 }
@@ -1037,25 +1128,32 @@ bool AreAllVfxBoostTexturesResolved() {
 void QueueVfxTextureReadback(
     reshade::api::device* device,
     reshade::api::resource_view view) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::VFX_DISCOVERY);
   if (device->get_api() != reshade::api::device_api::vulkan) return;
   if (view.handle == 0u
       || !vfx_boost_tracking_enabled.load(std::memory_order_relaxed)) {
     return;
   }
+  const std::lock_guard lock(vfx_readback_mutex);
+  if (vfx_readback_state.device != nullptr
+      && vfx_readback_state.device != device) return;
   if (TryCacheVfxTextureCrc(device, view)
       || AreAllVfxBoostTexturesResolved()) {
     return;
   }
 
-  const std::lock_guard lock(vfx_readback_mutex);
+  const auto resource = device->get_resource_from_view(view);
+  if (resource.handle == 0u || !IsVfxTextureDesc(device->get_resource_desc(resource))) return;
   constexpr size_t kMaxPendingReadbacks = 64u;
   if (vfx_pending_readbacks.size() >= kMaxPendingReadbacks) return;
   if (!vfx_readback_seen.emplace(view.handle).second) return;
-  vfx_pending_readbacks.push_back(view.handle);
+  vfx_readback_state.device = device;
+  vfx_pending_readbacks.push_back({.view = view, .resource = resource});
   vfx_readback_work_pending.store(true, std::memory_order_relaxed);
 }
 
 void ProcessPendingVfxTextureReadback(reshade::api::command_queue* queue) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::VFX_READBACK);
   if (queue->get_device()->get_api() != reshade::api::device_api::vulkan) return;
   if (!vfx_readback_work_pending.load(std::memory_order_relaxed)) return;
 
@@ -1119,8 +1217,8 @@ void ProcessPendingVfxTextureReadback(reshade::api::command_queue* queue) {
     return;
   }
   if (AreAllVfxBoostTexturesResolved()) {
-    for (const uint64_t image_view : vfx_pending_readbacks) {
-      vfx_readback_seen.erase(image_view);
+    for (const auto& pending : vfx_pending_readbacks) {
+      vfx_readback_seen.erase(pending.view.handle);
     }
     vfx_pending_readbacks.clear();
     vfx_readback_work_pending.store(false, std::memory_order_relaxed);
@@ -1128,11 +1226,12 @@ void ProcessPendingVfxTextureReadback(reshade::api::command_queue* queue) {
   }
 
   while (!vfx_pending_readbacks.empty()) {
-    const uint64_t image_view = vfx_pending_readbacks.front();
+    const auto pending = vfx_pending_readbacks.front();
     vfx_pending_readbacks.pop_front();
-    const reshade::api::resource_view view = {image_view};
+    const auto view = pending.view;
+    const uint64_t image_view = view.handle;
     const auto resource = device->get_resource_from_view(view);
-    if (resource.handle == 0u) continue;
+    if (resource.handle == 0u || resource.handle != pending.resource.handle) continue;
 
     const auto desc = device->get_resource_desc(resource);
     if (!IsVfxTextureDesc(desc)
@@ -1151,7 +1250,7 @@ void ProcessPendingVfxTextureReadback(reshade::api::command_queue* queue) {
         desc.texture.format, row_pitch, desc.texture.height);
     if (row_pitch == 0u || slice_pitch == 0u) continue;
 
-    if (vfx_readback_state.device == nullptr) {
+    if (vfx_readback_state.fence.handle == 0u) {
       reshade::api::fence fence = {0u};
       if (!device->create_fence(
               0u, reshade::api::fence_flags::none, &fence)) {
@@ -1210,6 +1309,9 @@ void ProcessPendingVfxTextureReadback(reshade::api::command_queue* queue) {
     if (!queue->signal(
             vfx_readback_state.fence,
             vfx_readback_state.fence_value)) {
+      // The copy was submitted before signaling. Drain it before losing the
+      // source association; the failed signal cannot protect its lifetime.
+      queue->wait_idle();
       vfx_readback_state.image_view = 0u;
       vfx_readback_state.resource = {0u};
       vfx_readback_state.failed = true;
@@ -1231,7 +1333,10 @@ void OnDestroyVfxDevice(reshade::api::device* device) {
   reshade::api::fence fence = {0u};
   {
     const std::lock_guard lock(vfx_readback_mutex);
+    if (vfx_readback_state.device != nullptr
+        && vfx_readback_state.device != device) return;
     if (vfx_readback_state.device == device) {
+      WaitForPendingVfxReadback();
       intermediate = vfx_readback_state.intermediate;
       fence = vfx_readback_state.fence;
       vfx_readback_state = {};
@@ -1256,8 +1361,6 @@ void OnDestroyVfxDevice(reshade::api::device* device) {
   }
   const std::lock_guard lock(vulkan_descriptor_mutex);
   vulkan_descriptor_images.clear();
-  vulkan_graphics_descriptor_set_1.clear();
-  vulkan_graphics_push_images_set_1.clear();
 }
 
 // Endfield 1.6 UI permutations. The shared UID/ping pass is handled
@@ -1427,10 +1530,18 @@ bool DrawTextRegion(
     int32_t vertex_offset,
     uint32_t first_instance,
     bool keep_latency_text) {
-  const auto* state = renodx::utils::state::GetCurrentState(cmd_list);
-  if (state == nullptr || state->scissor_rects.empty()) return false;
-
-  const auto restore_rects = state->scissor_rects;
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::UI_CLIPPING);
+  const auto* state = renodx::utils::state::internal::GetTrackedSnapshotData(cmd_list);
+  if (state == nullptr) return false;
+  std::vector<reshade::api::rect> restore_rects;
+  if (state->UsesFixedRasterLists()) {
+    for (const auto& rect : state->fixed_scissor_rects.values()) {
+      restore_rects.push_back(rect);
+    }
+  } else {
+    restore_rects.assign(state->scissor_rects.begin(), state->scissor_rects.end());
+  }
+  if (restore_rects.empty()) return false;
   const auto& render_rect = restore_rects.front();
   if (render_rect.right <= render_rect.left
       || render_rect.bottom <= render_rect.top) {
@@ -1482,6 +1593,48 @@ bool OnPingDraw(reshade::api::command_list* cmd_list) {
   return true;
 }
 
+// The three-quad text-material draw is also used by menu counters. Remove
+// only the latency-bar footprint, preserving every pixel outside that area.
+bool DrawOutsideLatencyBar(
+    reshade::api::command_list* cmd_list,
+    uint32_t index_count, uint32_t instance_count, uint32_t first_index,
+    int32_t vertex_offset, uint32_t first_instance) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::UI_CLIPPING);
+  const auto raster = endfield::hud::GetRasterState(cmd_list, true);
+  if (raster.viewport_count != 1u || raster.scissor_count != 1u) return false;
+  const auto viewport = raster.viewport;
+  const auto original = raster.scissor;
+  const float height = std::abs(viewport.height);
+  if (viewport.x != 0.f || std::min(viewport.y, viewport.y + viewport.height) != 0.f
+      || viewport.width <= 0.f || height <= 0.f) return false;
+  auto* device = cmd_list->get_device();
+  const auto target = renodx::utils::state::GetRenderTarget(cmd_list, 0u);
+  if (target.handle == 0u) return false;
+  const bool flipped = device->get_api() == reshade::api::device_api::vulkan
+                       && device->get_resource_desc(device->get_resource_from_view(target)).texture.format
+                              == reshade::api::format::r16g16b16a16_float;
+  const reshade::api::rect bar = {
+      .left = std::max(original.left, static_cast<int32_t>(std::floor(viewport.width * 0.005f))),
+      .top = std::max(original.top, static_cast<int32_t>(std::floor(height * (flipped ? 0.005f : 0.95f)))),
+      .right = std::min(original.right, static_cast<int32_t>(std::ceil(viewport.width * 0.035f))),
+      .bottom = std::min(original.bottom, static_cast<int32_t>(std::ceil(height * (flipped ? 0.05f : 0.995f)))),
+  };
+  if (bar.right <= bar.left || bar.bottom <= bar.top) return false;
+  const std::array regions = {
+      reshade::api::rect{original.left, original.top, original.right, bar.top},
+      reshade::api::rect{original.left, bar.bottom, original.right, original.bottom},
+      reshade::api::rect{original.left, bar.top, bar.left, bar.bottom},
+      reshade::api::rect{bar.right, bar.top, original.right, bar.bottom},
+  };
+  for (const auto& region : regions) {
+    if (region.right <= region.left || region.bottom <= region.top) continue;
+    cmd_list->bind_scissor_rects(0u, 1u, &region);
+    cmd_list->draw_indexed(index_count, instance_count, first_index, vertex_offset, first_instance);
+  }
+  cmd_list->bind_scissor_rects(0u, 1u, &original);
+  return true;
+}
+
 bool OnUIDDraw(reshade::api::command_list* cmd_list) {
   bool is_uid_input_candidate = false;
   {
@@ -1498,15 +1651,38 @@ bool OnUIDDraw(reshade::api::command_list* cmd_list) {
   return true;
 }
 
-void ObserveHudDraw(reshade::api::command_list* cmd_list) {
-  const auto hash = renodx::utils::state::GetCurrentShaderHash(cmd_list, reshade::api::pipeline_stage::pixel_shader);
-  const auto vertex_hash = renodx::utils::state::GetCurrentShaderHash(cmd_list, reshade::api::pipeline_stage::vertex_shader);
-  const auto target = renodx::utils::state::GetRenderTarget(cmd_list, 0u);
+uint32_t ObserveHudDraw(reshade::api::command_list* cmd_list, uint32_t vertex_count, bool reset_text_candidates) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::HUD_OBSERVE);
+  const auto update_draw = [vertex_count, reset_text_candidates](UiDrawDetectionState* state) {
+    const auto previous_vertex_count = state->draw_call_vertex_count;
+    state->draw_call_vertex_count = vertex_count;
+    state->is_latency_bar_draw_candidate = false;
+    if (reset_text_candidates) {
+      state->is_ping_input_candidate = false;
+      state->is_uid_input_candidate = false;
+    }
+    return previous_vertex_count;
+  };
+  renodx::utils::state::CommandListStateCache cache;
+  const auto hash = renodx::utils::state::GetCurrentShaderHash(cmd_list, reshade::api::pipeline_stage::pixel_shader, &cache);
+  const bool hud_pixel_shader = std::ranges::find(HUD_PIXEL_SHADERS, hash) != HUD_PIXEL_SHADERS.end()
+                               || std::ranges::find(DX11_HUD_PIXEL_SHADERS, hash) != DX11_HUD_PIXEL_SHADERS.end();
+  if (hash != 0x0CF25D6Fu && !hud_pixel_shader) {
+    const std::lock_guard lock(ui_draw_detection_mutex);
+    auto& state = ui_draw_detection_states[GetCommandListKey(cmd_list)];
+    state.hud_target = 0u;
+    return update_draw(&state);
+  }
+  const auto vertex_hash = renodx::utils::state::GetCurrentShaderHash(cmd_list, reshade::api::pipeline_stage::vertex_shader, &cache);
+  const auto target = renodx::utils::state::GetRenderTarget(cmd_list, 0u, &cache);
   uint8_t texture_flags = 0u;
   const bool dx11 = cmd_list->get_device()->get_api() == reshade::api::device_api::d3d11;
-  const bool minimap_shader = (dx11 ? hash == 0x00D12E71u && vertex_hash == 0x538A13CBu
-                                    : hash == 0xF4A6C85Fu && vertex_hash == 0x86CC3D8Cu);
-  const bool sprite_shader = hash == (dx11 ? 0x974511A9u : 0xDED9BC60u);
+  const bool minimap_shader = (dx11 ? (hash == 0x00D12E71u && vertex_hash == 0x538A13CBu)
+                                          || (hash == 0x437C0FE2u && vertex_hash == 0x69878617u)
+                                    : (hash == 0xF4A6C85Fu && vertex_hash == 0x86CC3D8Cu)
+                                          || (hash == 0x254D41B3u && vertex_hash == 0xD54EC734u));
+  const bool sprite_shader = dx11 ? hash == 0x974511A9u || hash == 0x7BA34F42u
+                                 : hash == 0xDED9BC60u || hash == 0xFF6B00AAu;
   if (minimap_shader || sprite_shader) {
     auto* device = cmd_list->get_device();
     const auto view = endfield::hud::GetBoundTexture(cmd_list, dx11 ? 0u : 1u);
@@ -1525,12 +1701,12 @@ void ObserveHudDraw(reshade::api::command_list* cmd_list) {
   // the existing map-qualified batch across this exact observed shader pair.
   const bool interaction_prompt = hash == 0x0CF25D6Fu && vertex_hash == 0x3FDE318Au;
   if (!hud_input_allowed || target.handle == 0u || non_hud_sprite
-      || (!interaction_prompt && std::ranges::find(HUD_PIXEL_SHADERS, hash) == HUD_PIXEL_SHADERS.end()
-          && std::ranges::find(DX11_HUD_PIXEL_SHADERS, hash) == DX11_HUD_PIXEL_SHADERS.end())
+      || (!interaction_prompt && !hud_pixel_shader)
       || (state.hud_target != 0u && state.hud_target != target.handle)) {
     state.hud_target = 0u;
   } else if (minimap) {
     state.hud_target = target.handle;
+    hud_parameters_dirty = true;
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     // Presentation and shader-compilation stalls must not restart hide timers.
     // Menus stay visible through the per-command-list draw guard.
@@ -1540,16 +1716,24 @@ void ObserveHudDraw(reshade::api::command_list* cmd_list) {
                            control.reveal_hover >= 0.5f,
                            hud_hovered == static_cast<int>(i) && (i < 2u || hud_individual_reveal < 0.5f), true);
     }
+    for (size_t button = 0; button < hud_button_controls.size(); ++button) {
+      auto& control = hud_button_controls[button];
+      control.timer.Update(now, std::max(0, static_cast<int>(control.mode) - 1), control.delay,
+                           control.reveal_hover >= 0.5f, hud_button_hovered == static_cast<int>(button),
+                           control.mode >= 0.5f);
+    }
   }
+  return update_draw(&state);
 }
 
 bool InjectHudVisibility(reshade::api::command_list* cmd_list) {
-  const auto* state = renodx::utils::state::GetCurrentState(cmd_list);
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::HUD_VISIBILITY);
+  const auto raster = endfield::hud::GetRasterState(cmd_list);
   const auto target = renodx::utils::state::GetRenderTarget(cmd_list, 0u);
   shader_injection.hud_draw_enabled = 0.f;
   shader_injection.hud_viewport_height = 0.f;
-  if (state == nullptr || state->viewports.size() != 1u) return true;
-  const auto& viewport = state->viewports.front();
+  if (raster.viewport_count != 1u) return true;
+  const auto& viewport = raster.viewport;
   if (viewport.x != 0.f || std::min(viewport.y, viewport.y + viewport.height) != 0.f
       || viewport.width <= 0.f || viewport.height == 0.f) return true;
   const auto target_resource = cmd_list->get_device()->get_resource_from_view(target);
@@ -1564,31 +1748,53 @@ bool InjectHudVisibility(reshade::api::command_list* cmd_list) {
   const auto it = ui_draw_detection_states.find(GetCommandListKey(cmd_list));
   hud_render_aspect = viewport.width / std::abs(viewport.height);
   if (!hud_input_allowed) return true;
-  for (size_t index = 0; index < dialogue_control_hidden.size(); ++index) {
-    if (dialogue_control_hidden[index] >= 0.5f
-        && !(dialogue_reveal_hover[index] >= 0.5f
-             && dialogue_button_hovered == static_cast<int>(index))) {
-      shader_injection.hud_draw_enabled += static_cast<float>(2u << index);
-    }
-  }
   shader_injection.ui_aspect_ratio = std::abs(viewport.height) / viewport.width;
   shader_injection.hud_viewport_height = std::abs(viewport.height);
-  shader_injection.hud_quest_opacity = hud_controls[0].timer.opacity;
-  shader_injection.hud_minimap_opacity = hud_controls[1].timer.opacity;
-  shader_injection.hud_map_buttons_opacity = hud_controls[2].timer.opacity;
-  shader_injection.hud_menu_buttons_opacity = hud_controls[3].timer.opacity;
-  shader_injection.hud_utility_opacity = hud_controls[4].timer.opacity;
-  shader_injection.hud_notification_tick = static_cast<float>(
-      (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()
-       * 60 / 1000) & 0x1FFFFF);
-  shader_injection.hud_notification_tick += static_cast<float>((hud_revealed_buttons >> 16u) << 21u);
-  if (hud_reveal_notification[0] >= 0.5f) {
-    shader_injection.hud_draw_enabled += 4194304.f;
+  if (hud_parameters_dirty) {
+    hud_parameters_dirty = false;
+    hud_draw_flags = 0.f;
+    for (size_t index = 0; index < dialogue_reveal_hover.size(); ++index) {
+      if (dialogue_control_hidden[index] >= 0.5f
+          && !(dialogue_reveal_hover[index] >= 0.5f
+               && dialogue_button_hovered == static_cast<int>(index))) {
+        hud_draw_flags += static_cast<float>(2u << index);
+      }
+    }
+    shader_injection.hud_quest_opacity = hud_controls[0].timer.opacity;
+    shader_injection.hud_minimap_opacity = hud_controls[1].timer.opacity;
+    shader_injection.hud_map_buttons_opacity = hud_controls[2].timer.opacity;
+    shader_injection.hud_menu_buttons_opacity = hud_controls[3].timer.opacity;
+    shader_injection.hud_utility_opacity = hud_controls[4].timer.opacity;
+    uint32_t visible_buttons = 0u;
+    uint32_t hidden_buttons = 0u;
+    for (size_t button = 0; button < hud_button_controls.size(); ++button) {
+      const auto& control = hud_button_controls[button];
+      if (control.mode < 0.5f) continue;
+      if (control.timer.opacity >= 0.5f) {
+        visible_buttons |= 1u << button;
+      } else {
+        hidden_buttons |= 1u << button;
+      }
+    }
+    shader_injection.hud_button_visible_mask = static_cast<float>(visible_buttons);
+    for (size_t index = 4; index < dialogue_control_hidden.size(); ++index) {
+      if (dialogue_control_hidden[index] >= 0.5f) hidden_buttons |= 1u << (19u + index - 4u);
+    }
+    shader_injection.hud_button_hidden_mask = static_cast<float>(hidden_buttons);
+    shader_injection.hud_notification_tick = static_cast<float>(
+        (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()
+         * 60 / 1000)
+        & 0x1FFFFF);
+    shader_injection.hud_notification_tick += static_cast<float>((hud_revealed_buttons >> 16u) << 21u);
+    if (hud_reveal_notification[0] >= 0.5f) {
+      hud_draw_flags += 4194304.f;
+    }
+    if (hud_reveal_notification[1] >= 0.5f) {
+      hud_draw_flags += 8388608.f;
+    }
+    hud_draw_flags += static_cast<float>((hud_revealed_buttons & 65535u) << 6u);
   }
-  if (hud_reveal_notification[1] >= 0.5f) {
-    shader_injection.hud_draw_enabled += 8388608.f;
-  }
-  shader_injection.hud_draw_enabled += static_cast<float>((hud_revealed_buttons & 65535u) << 6u);
+  shader_injection.hud_draw_enabled += hud_draw_flags;
   // The atlas-qualified minimap background precedes the minimap marker draw.
   // Supply its dimensions/opacity without authorizing generic region masks.
   if (it == ui_draw_detection_states.end()
@@ -1621,6 +1827,7 @@ bool OnSharedUidPingDraw(reshade::api::command_list* cmd_list) {
 }
 
 bool InjectLatencyBarDrawOpacity(reshade::api::command_list* cmd_list) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::LATENCY_OPACITY);
   {
     const std::lock_guard lock(ui_draw_detection_mutex);
     const auto state = ui_draw_detection_states.find(GetCommandListKey(cmd_list));
@@ -1631,9 +1838,9 @@ bool InjectLatencyBarDrawOpacity(reshade::api::command_list* cmd_list) {
   }
   shader_injection.latency_bar_viewport_width = 0.f;
   shader_injection.latency_bar_viewport_height = 0.f;
-  const auto* state = renodx::utils::state::GetCurrentState(cmd_list);
-  if (state != nullptr && !state->viewports.empty()) {
-    const auto& viewport = state->viewports.front();
+  const auto raster = endfield::hud::GetRasterState(cmd_list);
+  if (raster.viewport_count != 0u) {
+    const auto& viewport = raster.viewport;
     if (viewport.x == 0.f && std::min(viewport.y, viewport.y + viewport.height) == 0.f
         && viewport.width > 0.f && viewport.height != 0.f) {
       shader_injection.latency_bar_viewport_width = viewport.width;
@@ -1650,6 +1857,7 @@ bool KeepOriginalShader(reshade::api::command_list* cmd_list) {
 void RestoreVFXBoostShader(
     reshade::api::command_list* cmd_list,
     renodx::utils::shader::CommandListData* shader_state) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::VFX_DRAW);
   if (shader_state == nullptr) return;
   auto* pixel_state = renodx::utils::shader::GetCurrentPixelState(shader_state);
   if (pixel_state->pipeline.handle != 0u) {
@@ -1660,6 +1868,7 @@ void RestoreVFXBoostShader(
 bool ReplaceVFXBoostShader(
     reshade::api::command_list* cmd_list,
     const VfxBoostMatch& match) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::VFX_DRAW);
   auto* shader_state = renodx::utils::shader::GetCurrentState(cmd_list);
   if (shader_state == nullptr) return false;
 
@@ -1911,20 +2120,10 @@ renodx::utils::settings::Settings settings = {
         .can_reset = false,
         .label = "Tone Mapper",
         .section = "Tone Mapping",
-        .tooltip = "Restart the game or return to the login screen after changing the tone mapper to rebuild the color LUT.",
-        .labels = {"Vanilla", "Vanilla Extended", "PsychoV31 (Experimental)"},
+        .tooltip = "Selects the tone mapper. Changes apply live after the initial game LUT is captured.",
+        .labels = {"Vanilla", "Vanilla Extended", "PsychoV35 (Experimental)"},
+        .on_change_value = [](float, float) { RefreshColorCorrectionDefaults(auto_color_correction_defaults != 0.f); },
         .is_visible = []() { return current_settings_mode >= 1; },
-    },
-    new renodx::utils::settings::Setting{
-        .value_type = renodx::utils::settings::SettingValueType::CUSTOM,
-        .label = "Tone Mapper Reload Warning",
-        .section = "Tone Mapping",
-        .on_draw = [] {
-          ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 0.75f, 0.3f, 1.f));
-          ImGui::TextWrapped("Tone mapper changed: restart the game or return to the login screen to rebuild the color LUT.");
-          ImGui::PopStyleColor();
-          return false; },
-        .is_visible = [] { return GetTickCount64() < tone_mapper_warning_until.load(std::memory_order_relaxed); },
     },
     new renodx::utils::settings::Setting{
         .key = "ToneMapPeakNits",
@@ -1978,6 +2177,18 @@ renodx::utils::settings::Settings settings = {
         .labels = {"None", "2.2", "2.4"},
         .is_enabled = []() { return shader_injection.tone_map_type >= 1; },
         .is_visible = []() { return current_settings_mode >= 2; },
+    },
+    new renodx::utils::settings::Setting{
+        .key = "ColorCorrectionMethod",
+        .binding = &shader_injection.color_correction_method,
+        .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+        .default_value = 1.f,
+        .label = "Color Correction Method",
+        .section = "Tone Mapping",
+        .tooltip = "Correction method for Hue Shift and Per Channel Blowout.",
+        .labels = {"MacLeod-Boynton", "ICtCp"},
+        .on_change_value = [](float, float) { RefreshColorCorrectionDefaults(auto_color_correction_defaults != 0.f); },
+        .is_visible = []() { return current_settings_mode >= 1; },
     },
     new renodx::utils::settings::Setting{
         .key = "ToneMapHueShift",
@@ -2039,6 +2250,7 @@ renodx::utils::settings::Settings settings = {
         .default_value = 50.f,
         .label = "Contrast",
         .section = "Color Grading",
+        .tooltip = "Adjusts scene contrast.",
         .max = 100.f,
         .parse = [](float value) { return value * 0.02f; },
     },
@@ -2059,7 +2271,7 @@ renodx::utils::settings::Settings settings = {
         .section = "Color Grading",
         .tooltip = "Adds or removes highlight color.",
         .max = 100.f,
-        .is_enabled = []() { return shader_injection.tone_map_type >= 1; },
+        .is_enabled = []() { return shader_injection.tone_map_type >= 1.f; },
         .parse = [](float value) { return value * 0.02f; },
         .is_visible = []() { return current_settings_mode >= 1; },
     },
@@ -2069,8 +2281,9 @@ renodx::utils::settings::Settings settings = {
         .default_value = 0.f,
         .label = "Blowout",
         .section = "Color Grading",
-        .tooltip = "Controls highlight desaturation due to overexposure.",
+        .tooltip = "Reduces color saturation in highlights.",
         .max = 100.f,
+        .is_enabled = []() { return shader_injection.tone_map_type >= 1.f; },
         .parse = [](float value) { return value * 0.01f; },
     },
     new renodx::utils::settings::Setting{
@@ -2081,27 +2294,16 @@ renodx::utils::settings::Settings settings = {
         .section = "Color Grading",
         .tooltip = "Flare/Glare Compensation",
         .max = 100.f,
+        .is_enabled = []() { return shader_injection.tone_map_type >= 1.f; },
         .parse = [](float value) { return value * 0.02f; },
     },
     new renodx::utils::settings::Setting{
-        .key = "LUTStrength",
-        .binding = &shader_injection.lut_color_strength,
+        .key = "ColorGradeScene",
+        .binding = &shader_injection.color_grade_strength,
         .default_value = 100.f,
-        .label = "LUT Strength",
+        .label = "Scene Grading",
         .section = "Color Grading",
-        .tooltip = "Game LUT color strength.",
-        .min = 0.f,
-        .max = 100.f,
-        .is_enabled = []() { return shader_injection.tone_map_type > 0.f; },
-        .parse = [](float value) { return value * 0.01f; },
-    },
-    new renodx::utils::settings::Setting{
-        .key = "LUTLightness",
-        .binding = &shader_injection.lut_lightness,
-        .default_value = 100.f,
-        .label = "LUT Lightness",
-        .section = "Color Grading",
-        .tooltip = "Game LUT lightness strength.",
+        .tooltip = "Strength of the game's combined grading and tone curve.",
         .min = 0.f,
         .max = 100.f,
         .is_enabled = []() { return shader_injection.tone_map_type > 0.f; },
@@ -2420,6 +2622,36 @@ renodx::utils::settings::Settings settings = {
         .labels = {"Vanilla", "Improved"},
     },
     new renodx::utils::settings::Setting{
+        .key = "FullResolutionSSR",
+        .binding = &endfield::full_ssr::enabled,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 0.f,
+        .label = "Full Resolution SSR",
+        .section = "Rendering Improvements",
+        .tooltip = "Sharper screen-space reflections at full scene resolution. Higher GPU cost.\nVulkan; requires Frame Gen Support.",
+        .labels = {"Off", "On"},
+    },
+    new renodx::utils::settings::Setting{
+        .key = "FullResolutionDoF",
+        .binding = &endfield::full_dof::enabled,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 0.f,
+        .label = "Full Resolution DoF",
+        .section = "Rendering Improvements",
+        .tooltip = "Full-resolution depth of field. Higher GPU cost.\nExperimental; unsupported passes use native DoF.\nVulkan; requires Frame Gen Support.",
+        .labels = {"Off", "On"},
+    },
+    new renodx::utils::settings::Setting{
+        .key = "FullResolutionGTAO",
+        .binding = &endfield::full_gtao::enabled,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 0.f,
+        .label = "Full Resolution GTAO",
+        .section = "Rendering Improvements",
+        .tooltip = "More detailed ambient occlusion at full scene resolution. Higher GPU cost.\nVulkan; requires Frame Gen Support.",
+        .labels = {"Off", "On"},
+    },
+    new renodx::utils::settings::Setting{
         .key = "ImprovedGTAO",
         .binding = &shader_injection.improved_gtao,
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
@@ -2630,6 +2862,16 @@ renodx::utils::settings::Settings settings = {
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
+        .key = "AutoColorCorrectionDefaults",
+        .binding = &auto_color_correction_defaults,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 0.f,
+        .label = "Auto Correction Defaults",
+        .section = "Grading Presets",
+        .tooltip = "Apply correction defaults when changing tone mapper or correction method.",
+        .is_global = true,
+    },
+    new renodx::utils::settings::Setting{
         .key = "TechTestLook",
         .binding = &shader_injection.tech_test_look,
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
@@ -2649,10 +2891,10 @@ renodx::utils::settings::Settings settings = {
     },
     new renodx::utils::settings::Setting{
         .value_type = renodx::utils::settings::SettingValueType::CUSTOM,
-        .label = "Reset / Vanilla / Tech Test Look / HDR Look",
+        .label = "Reset / SDR / Tech Test Look / HDR Look",
         .section = "Grading Presets",
         .on_draw = [] {
-          const char* labels[] = {"Vanilla", "Tech Test Look", "HDR Look", "Reset"};
+          const char* labels[] = {"SDR", "Tech Test Look", "HDR Look", "Reset"};
           for (int position = 0; position < 4; ++position) {
             const int index = (position + 3) % 4;
             const float width = ImGui::CalcTextSize(labels[index]).x + ImGui::GetStyle().FramePadding.x * 2.f;
@@ -2778,6 +3020,10 @@ renodx::utils::settings::Settings settings = {
 
 void OnPresetOff() {
   renodx::utils::settings::UpdateSetting("ToneMapType", 0.f);
+  renodx::utils::settings::UpdateSetting("ColorCorrectionMethod", 0.f);
+  renodx::utils::settings::UpdateSetting("ToneMapHueShift", 0.f);
+  renodx::utils::settings::UpdateSetting("ToneMapPerChannelBlowout", 0.f);
+  renodx::utils::settings::UpdateSetting("ColorGradeScene", 100.f);
   renodx::utils::settings::UpdateSetting("ToneMapPeakNits", 203.f);
   renodx::utils::settings::UpdateSetting("ToneMapGameNits", 203.f);
   renodx::utils::settings::UpdateSetting("ToneMapUINits", 203.f);
@@ -2794,6 +3040,9 @@ void OnPresetOff() {
   SetVfxBoostTrackingEnabled(false);
   renodx::utils::settings::UpdateSetting("ImprovedSSR", 0.f);
   renodx::utils::settings::UpdateSetting("ImprovedGTAO", 0.f);
+  renodx::utils::settings::UpdateSetting("FullResolutionGTAO", 0.f);
+  renodx::utils::settings::UpdateSetting("FullResolutionSSR", 0.f);
+  renodx::utils::settings::UpdateSetting("FullResolutionDoF", 0.f);
   renodx::utils::settings::UpdateSetting("TechTestLook", 0.f);
 }
 
@@ -2803,13 +3052,8 @@ bool OnDraw(
     uint32_t instance_count,
     uint32_t first_vertex,
     uint32_t first_instance) {
-  ObserveHudDraw(cmd_list);
-  {
-    const std::lock_guard lock(ui_draw_detection_mutex);
-    auto& state = ui_draw_detection_states[GetCommandListKey(cmd_list)];
-    state.draw_call_vertex_count = vertex_count;
-    state.is_latency_bar_draw_candidate = false;
-  }
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::UI_CLASSIFY);
+  ObserveHudDraw(cmd_list, vertex_count, false);
   shader_injection.latency_bar_draw_opacity = 1.f;
   return false;
 }
@@ -2821,14 +3065,7 @@ bool OnDrawIndexed(
     uint32_t first_index,
     int32_t vertex_offset,
     uint32_t first_instance) {
-  ObserveHudDraw(cmd_list);
-  const uint64_t command_list_key = GetCommandListKey(cmd_list);
-  {
-    const std::lock_guard lock(ui_draw_detection_mutex);
-    ui_draw_detection_states[command_list_key].is_latency_bar_draw_candidate = false;
-  }
-  shader_injection.latency_bar_draw_opacity = 1.f;
-
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::UI_CLASSIFY);
   constexpr uint32_t PING_INDEX_COUNT = 18;
   constexpr uint32_t PING_FIRST_INDEX = 0;
   constexpr int32_t PING_VERTEX_OFFSET = 0;
@@ -2845,16 +3082,13 @@ bool OnDrawIndexed(
       first_index == UID_FIRST_INDEX
       && index_count > UID_MIN_INDEX_COUNT
       && vertex_offset == UID_VERTEX_OFFSET;
-  if (!ui_hidden
-      && !ping_geometry_candidate
-      && !uid_geometry_candidate) {
-    const std::lock_guard lock(ui_draw_detection_mutex);
-    auto& state = ui_draw_detection_states[command_list_key];
-    state.is_ping_input_candidate = false;
-    state.is_uid_input_candidate = false;
-    state.draw_call_vertex_count = 0;
-    return false;
-  }
+  const bool reset_text_candidates = !ui_hidden && !ping_geometry_candidate && !uid_geometry_candidate;
+  // Preserve the preceding non-indexed draw count used to distinguish text batches.
+  // Commit the common state changes with HUD observation's existing lock.
+  const auto previous_vertex_count = ObserveHudDraw(cmd_list, 0u, reset_text_candidates);
+  shader_injection.latency_bar_draw_opacity = 1.f;
+  if (reset_text_candidates) return false;
+  const uint64_t command_list_key = GetCommandListKey(cmd_list);
 
   auto* shader_state = renodx::utils::shader::GetCurrentState(cmd_list);
   const uint32_t vertex_shader_hash =
@@ -2870,8 +3104,6 @@ bool OnDrawIndexed(
               != kVulkanDirectHidePixelShaderHashes.end()
           || (cmd_list->get_device()->get_api() == reshade::api::device_api::d3d11
               && pixel_shader_hash == 0x1529ADE6u))) {
-    const std::lock_guard lock(ui_draw_detection_mutex);
-    ui_draw_detection_states[command_list_key].draw_call_vertex_count = 0;
     return true;
   }
 
@@ -2879,6 +3111,8 @@ bool OnDrawIndexed(
       ping_geometry_candidate
       && ((vertex_shader_hash == kVulkanLatencyBarShaderPair.vertex_shader_hash
            && pixel_shader_hash == kVulkanLatencyBarShaderPair.pixel_shader_hash)
+          || (vertex_shader_hash == 0x780B88C8u && pixel_shader_hash == 0xFF6B00AAu)
+          || (vertex_shader_hash == 0x8DE17797u && pixel_shader_hash == 0x7BA34F42u)
           || (vertex_shader_hash == 0xF4EF16E9u && pixel_shader_hash == 0x974511A9u));
   const bool is_shared_uid_ping_draw_candidate =
       ping_geometry_candidate
@@ -2891,17 +3125,17 @@ bool OnDrawIndexed(
       const std::lock_guard lock(ui_draw_detection_mutex);
       auto& state = ui_draw_detection_states[command_list_key];
       state.is_latency_bar_draw_candidate = is_latency_bar_draw_candidate;
-      state.is_ping_input_candidate = state.draw_call_vertex_count == 0;
+      state.is_ping_input_candidate = previous_vertex_count == 0;
       is_ping_input_candidate = state.is_ping_input_candidate;
       if (state.is_ping_input_candidate) {
         state.is_ping_drawn = true;
       }
-      state.draw_call_vertex_count = 0;
     }
-    // This exact pair and three-quad draw are shared with UID text, so only
-    // consume the identified bar draw, not every draw using the pixel shader.
-    return is_shared_uid_ping_draw_candidate && is_ping_input_candidate
-           && (ui_hidden || !IsVisible(shader_injection.ping_text_opacity));
+    if (!is_shared_uid_ping_draw_candidate || !is_ping_input_candidate) return false;
+    if (ui_hidden) return true;
+    if (IsVisible(shader_injection.ping_text_opacity)) return false;
+    return DrawOutsideLatencyBar(cmd_list, index_count, instance_count, first_index,
+                                 vertex_offset, first_instance);
   }
 
   bool is_uid_input_candidate = false;
@@ -2915,7 +3149,6 @@ bool OnDrawIndexed(
                                        || pixel_shader_hash == kVulkanSharedUidPingPixelShaderHash
                                        || pixel_shader_hash == 0xECB4AA48u
                                        || pixel_shader_hash == 0xC2B8AB6Bu);
-    state.draw_call_vertex_count = 0;
     is_uid_input_candidate = state.is_uid_input_candidate;
   }
 
@@ -2976,6 +3209,7 @@ void OnPresent(reshade::api::command_queue* queue,
                uint32_t dirty_rect_count,
                const reshade::api::rect* dirty_rects) {
   if (!endfield::renderer::IsSupported(queue->get_device())) return;
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::PRESENT);
   if ((endfield::frame_generation::enabled < 0.5f || endfield::frame_generation::stopped.load())
       && endfield::frame_generation::installed.load()) {
     endfield::frame_generation::stopped.store(true);
@@ -2989,9 +3223,11 @@ void OnPresent(reshade::api::command_queue* queue,
   ProcessPendingVfxTextureReadback(queue);
 
   auto* device = queue->get_device();
-  auto bb = device->get_resource_desc(swapchain->get_current_back_buffer());
+  const auto back_buffer = swapchain->get_current_back_buffer();
+  const auto bb = device->get_resource_desc(back_buffer);
 
   {
+    endfield::performance::Scope input_scope(endfield::performance::Metric::HUD_INPUT);
     const auto window = static_cast<HWND>(swapchain->get_hwnd());
     POINT mouse = {};
     RECT client = {};
@@ -3036,7 +3272,8 @@ void OnPresent(reshade::api::command_queue* queue,
     for (int button = 0; button < ENDFIELD_HUD_BUTTON_COUNT; ++button) {
       const int group = (button < 6 || button == ENDFIELD_HUD_DIJIANG_BUTTON ? 2 : (button == 17 ? 4 : 3));
       const auto& control = hud_controls[group];
-      if (hud_individual_reveal < 0.5f || control.reveal_hover < 0.5f || control.mode < 0.5f || hotkey_input_active) {
+      if (hud_button_controls[button].mode >= 0.5f || hud_individual_reveal < 0.5f
+          || control.reveal_hover < 0.5f || control.mode < 0.5f || hotkey_input_active) {
         hud_button_deadlines[button] = 0.;
         continue;
       }
@@ -3054,6 +3291,7 @@ void OnPresent(reshade::api::command_queue* queue,
     dialogue_button_hovered = dialogue_hovered;
     // Focus gates cursor input only. Alt-tabbing must not reveal a hidden HUD.
     hud_input_allowed = !hotkey_input_active;
+    hud_parameters_dirty = true;
   }
 
   // Keep proxy encoding matched to the active native surface format.
@@ -3103,13 +3341,15 @@ void OnPresent(reshade::api::command_queue* queue,
     SyncSwapChainInjection();
   }
 
-  if (endfield::frame_generation::active_at_startup && !endfield::frame_generation::installed.load()) {
+  if (endfield::frame_generation::active_at_startup && !endfield::frame_generation::stopped.load()) {
     static uint32_t retry_frame = 0u;
     if (retry_frame++ % 120u == 0u) {
       endfield::frame_generation::OnInitSwapchain(swapchain, false);
     }
   }
-  if (endfield::frame_generation::installed.load()) endfield::frame_generation::OnPresent(swapchain, &swap_chain_injection);
+  if (endfield::frame_generation::installed.load()) {
+    endfield::frame_generation::OnPresent(swapchain, back_buffer, &swap_chain_injection);
+  }
 
   if (bb.type != reshade::api::resource_type::unknown) {
     shader_injection.ui_aspect_ratio = static_cast<float>(bb.texture.height) / static_cast<float>(bb.texture.width);
@@ -3127,32 +3367,11 @@ void OnPresent(reshade::api::command_queue* queue,
     renodx::utils::settings::UpdateSetting("ToneMapType", 2.f);
   }
 
-  if (shader_injection.tone_map_type != prev_tone_map_type || pending_grading_preset == 3) {
-    const bool switched_tone_mapper = prev_tone_map_type >= 0.f;
-    if (switched_tone_mapper && shader_injection.tone_map_type != prev_tone_map_type) {
-      tone_mapper_warning_until.store(GetTickCount64() + 10000u, std::memory_order_relaxed);
-    }
-    const bool psychov = shader_injection.tone_map_type >= 2.f;
-    for (auto* setting : settings) {
-      if (setting->key == "ToneMapHueShift") {
-        setting->default_value = (shader_injection.tone_map_type == 0.f ? 0.f : (psychov ? PSYCHOV_HUE_SHIFT : VANILLA_HUE_SHIFT));
-      } else if (setting->key == "ToneMapPerChannelBlowout") {
-        setting->default_value = (shader_injection.tone_map_type == 0.f ? 0.f : (psychov ? PSYCHOV_PER_CHANNEL_BLOWOUT : VANILLA_PER_CHANNEL_BLOWOUT));
-      } else {
-        continue;
-      }
-      // Initialize reset targets on startup without overwriting saved adjustments.
-      if (switched_tone_mapper || pending_grading_preset == 3) {
-        renodx::utils::settings::UpdateSetting(setting->key, setting->default_value);
-      }
-    }
-    if (switched_tone_mapper && shader_injection.tech_test_look >= 1.f && pending_grading_preset < 0) {
-      pending_grading_preset = 1;
-    }
-    prev_tone_map_type = shader_injection.tone_map_type;
-  }
-
   if (pending_grading_preset >= 0) {
+    {
+      const std::unique_lock lock(renodx::utils::mutex::global_mutex);
+      RefreshColorCorrectionDefaults(true);
+    }
     const bool hdr_improvements = pending_grading_preset == 1 || pending_grading_preset == 2
                                   || (pending_grading_preset == 3 && shader_injection.tone_map_type > 0.f);
     renodx::utils::settings::UpdateSetting("HDRSun", hdr_improvements ? 1.f : 0.f);
@@ -3177,27 +3396,30 @@ void OnPresent(reshade::api::command_queue* queue,
     renodx::utils::settings::UpdateSetting("ToneMapPerChannelBlowout", 0.f);
     renodx::utils::settings::UpdateSetting("BloomStrength", 50.f);
   } else if (pending_grading_preset == 1) {
-    renodx::utils::settings::UpdateSetting("ToneMapHueShift", shader_injection.tone_map_type >= 2.f ? PSYCHOV_HUE_SHIFT : VANILLA_HUE_SHIFT);
-    renodx::utils::settings::UpdateSetting("ToneMapPerChannelBlowout", shader_injection.tone_map_type >= 2.f ? PSYCHOV_PER_CHANNEL_BLOWOUT : VANILLA_PER_CHANNEL_BLOWOUT);
     renodx::utils::settings::UpdateSetting("GammaCorrection", 2.f);
     renodx::utils::settings::UpdateSetting("SwapChainGammaCorrection", 2.f);
-    renodx::utils::settings::UpdateSetting("LUTLightness", 50.f);
     renodx::utils::settings::UpdateSetting("BloomStrength", 60.f);
     renodx::utils::settings::UpdateSetting("ColorGradeExposure", 0.75f);
-    renodx::utils::settings::UpdateSetting("ColorGradeHighlights", shader_injection.tone_map_type >= 2.f ? 75.f : 50.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeHighlights", 55.f);
     renodx::utils::settings::UpdateSetting("ColorGradeShadows", 80.f);
     renodx::utils::settings::UpdateSetting("ColorGradeContrast", 55.f);
-    renodx::utils::settings::UpdateSetting("ColorGradeSaturation", shader_injection.tone_map_type >= 2.f ? 45.f : 35.f);
-    renodx::utils::settings::UpdateSetting("ColorGradeHighlightSaturation", 100.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeSaturation", 45.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeHighlightSaturation", 50.f);
     renodx::utils::settings::UpdateSetting("ColorGradeBlowout", 30.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeFlare", 0.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeScene", 100.f);
   } else if (pending_grading_preset == 2) {
     renodx::utils::settings::UpdateSetting("GammaCorrection", 1.f);
     renodx::utils::settings::UpdateSetting("SwapChainGammaCorrection", 1.f);
-    renodx::utils::settings::UpdateSetting("ColorGradeHighlights", 60.f);
-    renodx::utils::settings::UpdateSetting("ColorGradeContrast", 60.f);
-    renodx::utils::settings::UpdateSetting("LUTLightness", 50.f);
-    renodx::utils::settings::UpdateSetting("ToneMapHueShift", shader_injection.tone_map_type >= 2.f ? PSYCHOV_HUE_SHIFT : VANILLA_HUE_SHIFT);
-    renodx::utils::settings::UpdateSetting("ToneMapPerChannelBlowout", shader_injection.tone_map_type >= 2.f ? PSYCHOV_PER_CHANNEL_BLOWOUT : VANILLA_PER_CHANNEL_BLOWOUT);
+    renodx::utils::settings::UpdateSetting("ColorGradeExposure", 0.8f);
+    renodx::utils::settings::UpdateSetting("ColorGradeHighlights", 55.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeShadows", 50.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeContrast", 55.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeSaturation", 50.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeHighlightSaturation", 50.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeBlowout", 0.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeFlare", 0.f);
+    renodx::utils::settings::UpdateSetting("ColorGradeScene", 100.f);
     renodx::utils::settings::UpdateSetting("BloomStrength", 60.f);
   }
   if (pending_grading_preset >= 0 && !renodx::utils::settings::IsPresetOff()) {
@@ -3224,7 +3446,10 @@ bool frame_generation_runtime_attached = false;
 void UseRenoDXRuntime(DWORD fdw_reason) {
   renodx::utils::settings::Use(fdw_reason, &settings, &OnPresetOff, [] {
     // Loading a saved slot is not a manual tone-mapper change. Preserve its grade.
-    prev_tone_map_type = -1.f;
+    if (shader_injection.tone_map_type >= 3.f) {
+      renodx::utils::settings::UpdateSetting("ToneMapType", 2.f);
+    }
+    RefreshColorCorrectionDefaults();
     pending_grading_preset = -1;
     reshade::set_config_value(nullptr, "renodx", "SelectedPreset", renodx::utils::settings::preset_index);
   });
@@ -3237,9 +3462,13 @@ void UseRenoDXRuntime(DWORD fdw_reason) {
     } else if (renodx::utils::settings::preset_index != 1) {
       renodx::utils::settings::LoadSettings(renodx::utils::settings::GetCurrentPresetName());
     }
+    RefreshColorCorrectionDefaults();
   }
   endfield::renderer::UseOverlay(fdw_reason);
   if (fdw_reason == DLL_PROCESS_ATTACH) {
+    if (shader_injection.tone_map_type >= 3.f) {
+      renodx::utils::settings::UpdateSetting("ToneMapType", 2.f);
+    }
     SetVfxBoostTrackingEnabled(IsVisible(shader_injection.perchannelblowout));
     // UID/ping clipping needs the current UI scissor state.
     renodx::utils::state::use_snapshot = true;
@@ -3279,11 +3508,16 @@ void UseRenoDXRuntime(DWORD fdw_reason) {
   renodx::mods::shader::Use(fdw_reason, custom_shaders, &shader_injection);
   renodx::utils::state::Use(fdw_reason);
   endfield::renderer::UseRuntimeEvents(fdw_reason);
+  endfield::owned_lut::Use(fdw_reason);
+  endfield::full_gtao::Use(fdw_reason);
+  endfield::full_ssr::Use(fdw_reason);
+  endfield::full_dof::Use(fdw_reason);
 }
 
 bool OnCreateGameDevice(reshade::api::device_api api, uint32_t& api_version) {
   (void)api_version;
   if (api != reshade::api::device_api::vulkan && api != reshade::api::device_api::d3d11) return false;
+  if (api == reshade::api::device_api::vulkan) endfield::steam_swapchain::TryInstall();
 
   if (!renodx_runtime_attached) {
     renodx_runtime_attached = true;
@@ -3308,7 +3542,7 @@ bool OnCreateGameDevice(reshade::api::device_api api, uint32_t& api_version) {
 extern "C" __declspec(dllexport) constexpr const char* NAME = "RenoDX: Arknights Endfield";
 extern "C" __declspec(dllexport) constexpr const char* DESCRIPTION = "RenoDX Vulkan and DirectX 11 support for Arknights: Endfield";
 
-// A scalar capability query lets the Enhancer defer to the renderer before device callbacks run.
+// Expose HDR frame-generation ownership before device callbacks run.
 extern "C" __declspec(dllexport) BOOL RenoDXEndfieldOwnsHDRFrameGeneration() {
   return endfield::frame_generation::active_at_startup;
 }
@@ -3319,6 +3553,7 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE, HMODULE) {
   reshade::unregister_event<reshade::addon_event::init_swapchain>(endfield::frame_rate::OnSwapchainReset);
   reshade::unregister_event<reshade::addon_event::destroy_swapchain>(endfield::frame_rate::OnSwapchainReset);
   endfield::frame_generation::Use(DLL_PROCESS_DETACH);
+  endfield::steam_swapchain::Stop();
   frame_generation_runtime_attached = false;
   reshade::unregister_event<reshade::addon_event::init_swapchain>(OnInitSwapChainOutput);
   UseRenoDXRuntime(DLL_PROCESS_DETACH);
@@ -3384,6 +3619,45 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
       }
       if (!initialized) {
         InitializeCustomShaders();
+        endfield::owned_lut::Configure(&custom_shaders, &shader_injection);
+        endfield::full_gtao::settings = &shader_injection;
+        for (const auto& [hash, phase] : std::array<std::pair<uint32_t, uint32_t>, 7>{{
+                 {0xEC406FCEu, 0}, {0x902C57D5u, 1}, {0x02D76FA7u, 1}, {0xAC758574u, 2},
+                 {0xA7971E21u, 3}, {0x55164654u, 4}, {0x364E63F8u, 5}}}) {
+          auto& shader = custom_shaders[hash];
+          shader.crc32 = hash;
+          shader.on_draw = [hash, phase](reshade::api::command_list* cmd) {
+            return endfield::full_gtao::OnPass(cmd, phase, hash == 0x02D76FA7u);
+          };
+        }
+        for (const uint32_t hash : {0x940B4A4Cu, 0x9579B7EEu, 0x2A79586Au, 0xDF77B714u,
+                                    0x09411DC1u, 0x6DABE597u, 0x102BAE1Fu}) {
+          auto& shader = custom_shaders[hash];
+          shader.crc32 = hash;
+          auto previous = shader.on_draw;
+          shader.on_draw = [hash, previous](reshade::api::command_list* cmd) {
+            if (previous && !previous(cmd)) return false;
+            return endfield::full_ssr::OnPass(cmd, hash);
+          };
+        }
+        for (const uint32_t hash : {0xAD355C5Du, 0x90ACB85Fu, 0xE841D9B6u, 0xF99F7ADCu, 0xFCD0EF11u, 0xA1A223DCu, 0xAFFF0E94u, 0xFC688838u, 0x9E863264u, 0xDA5DBD74u, 0xEDB1F4E6u, 0x439BEA70u, 0x18FEB1CAu, 0x4DE271E2u, 0xDC0F333Du, 0xC7DED937u, 0x1BEEE39Cu}) {
+          auto& shader = custom_shaders[hash];
+          shader.crc32 = hash;
+          shader.on_draw = [hash](reshade::api::command_list* cmd) { return endfield::full_dof::OnDraw(cmd, hash); };
+          if (hash == 0xFC688838u || hash == 0x9E863264u) shader.on_drawn = endfield::full_dof::OnDrawn;
+        }
+        for (const uint32_t hash : {0x2D67A0EAu, 0x5CA4254Du, 0xE2020004u, 0xAD149EE7u, 0x507F5C75u, 0x54CFBF1Fu, 0xF94E911Fu, 0xA7294F21u, 0x2328E4A0u, 0x9400B955u, 0xD66CB6D1u, 0xFAC0229Bu, 0xDBA0E54Cu, 0xECC22237u, 0x8C58F202u, 0x8A77879Au, 0x89435374u, 0x6FD4F09Au, 0x9C29C607u, 0x49D99D14u}) {
+          auto& shader = custom_shaders[hash]; shader.crc32 = hash;
+          shader.on_draw = [](reshade::api::command_list* cmd) {
+            if (endfield::full_dof::enabled >= .5f) {
+              if (auto* state = cmd->get_private_data<endfield::full_dof::CommandData>()) {
+                state->pending = {}; state->images.clear();
+              }
+              endfield::full_dof::status = "Native DoF fallback: unsupported blur variant";
+            }
+            return true;
+          };
+        }
         renodx::mods::shader::expected_constant_buffer_index = 13;
         renodx::mods::shader::expected_constant_buffer_space = 0;
         renodx::mods::swapchain::expected_constant_buffer_index = 13;
@@ -3514,7 +3788,7 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
             it->second.on_drawn = ExecuteReshadeEffects;
           }
         }
-        // Patch 1.6 DX11 foliage/deferred variants occupy the same pre-UI boundary.
+        // DX11 foliage/deferred variants occupy the same pre-UI boundary.
         for (const uint32_t crc : {0x0AD61C5Fu, 0xB9399300u, 0xB5FA1D5Bu, 0x07645E88u,
                                    0xB12D19E4u, 0x725DBE7Cu}) {
           auto& shader = custom_shaders[crc];
@@ -3564,10 +3838,11 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
             };
           }
         }
+        reshade::register_event<reshade::addon_event::init_command_list>(OnInitVfxCommandList);
         reshade::register_event<reshade::addon_event::reset_command_list>(
             ClearVfxCommandListDescriptors);
         reshade::register_event<reshade::addon_event::destroy_command_list>(
-            ClearVfxCommandListDescriptors);
+            OnDestroyVfxCommandList);
         reshade::register_event<reshade::addon_event::reset_command_list>(
             ClearUiDrawDetectionState);
         reshade::register_event<reshade::addon_event::destroy_command_list>(
@@ -3647,7 +3922,39 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
               .is_visible = [control = &control] { return control->mode >= 0.5f; },
           });
         }
-        constexpr std::array dialogue_labels = {"Log", "Hide UI", "Auto", "Skip"};
+        for (const auto buttons : {std::span<const EndfieldHudButtonEntry>(ENDFIELD_MAP_BUTTONS),
+                                   std::span<const EndfieldHudButtonEntry>(ENDFIELD_MENU_BUTTONS)}) {
+          for (const auto& button : buttons) {
+            auto& control = hud_button_controls[button.index];
+            settings.push_back(new renodx::utils::settings::Setting{
+                .key = "HudButton" + std::to_string(button.index) + "Mode",
+                .binding = &control.mode,
+                .value_type = renodx::utils::settings::SettingValueType::INTEGER,
+                .default_value = 0.f,
+                .label = button.label,
+                .section = "HUD: Individual Buttons",
+                .labels = {"Group defaults", "Visible", "Hidden", "Auto-hide"},
+            });
+            settings.push_back(new renodx::utils::settings::Setting{
+                .key = "HudButton" + std::to_string(button.index) + "Delay",
+                .binding = &control.delay,
+                .default_value = 15.f,
+                .label = "Auto-hide delay",
+                .section = "HUD: Individual Buttons",
+                .min = 3.f,
+                .max = 300.f,
+            });
+            settings.push_back(new renodx::utils::settings::Setting{
+                .key = "HudButton" + std::to_string(button.index) + "Hover",
+                .binding = &control.reveal_hover,
+                .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+                .default_value = 1.f,
+                .label = "Reappear on hover",
+                .section = "HUD: Individual Buttons",
+            });
+          }
+        }
+        constexpr std::array dialogue_labels = {"Log", "Hide UI", "Auto", "Skip", "Top Background", "Bottom Background", "Speaker Name and Lines"};
         for (size_t index = 0; index < hud_reveal_notification.size(); ++index) {
           settings.push_back(new renodx::utils::settings::Setting{
               .key = std::string(hud_controls[index + 2].key) + "Notification",
@@ -3676,8 +3983,9 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
               .default_value = 0.f,
               .label = std::string("Hide ") + dialogue_labels[index],
               .section = "HUD: Dialogue Controls",
-              .tooltip = "Hide the matched dialogue control sprite and key hint. Subtitles and dialogue choices remain visible.",
+              .tooltip = "Hide this dialogue element. Subtitles and dialogue choices remain visible.",
           });
+          if (index >= dialogue_reveal_hover.size()) continue;
           settings.push_back(new renodx::utils::settings::Setting{
               .key = std::string("HudDialogueHover") + std::to_string(index),
               .binding = &dialogue_reveal_hover[index],
@@ -3710,7 +4018,7 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
             return notification_data != nullptr && notification_data->view.handle != 0u;
           };
           shader.on_inject = [hash](reshade::api::command_list* cmd_list) {
-            if (hash == kVulkanLatencyBarShaderPair.pixel_shader_hash) {
+            if (hash == kVulkanLatencyBarShaderPair.pixel_shader_hash || hash == 0xFF6B00AAu) {
               InjectLatencyBarDrawOpacity(cmd_list);
             }
             return InjectHudVisibility(cmd_list);
@@ -3726,7 +4034,7 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
                    && renodx::utils::state::GetRenderTarget(cmd_list, 1u).handle == 0u;
           };
           shader.on_inject = [hash](reshade::api::command_list* cmd_list) {
-            if (hash == 0x974511A9u) {
+            if (hash == 0x974511A9u || hash == 0x7BA34F42u) {
               InjectLatencyBarDrawOpacity(cmd_list);
             }
             InjectHudVisibility(cmd_list);
@@ -3758,12 +4066,14 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
       reshade::unregister_event<reshade::addon_event::destroy_swapchain>(endfield::frame_rate::OnSwapchainReset);
       reshade::unregister_event<reshade::addon_event::init_effect_runtime>(endfield::early_load::OnInitEffectRuntime);
       endfield::frame_generation::Use(DLL_PROCESS_DETACH);
+      endfield::steam_swapchain::Stop();
       reshade::unregister_event<reshade::addon_event::create_device>(OnCreateGameDevice);
       reshade::unregister_event<reshade::addon_event::init_swapchain>(OnInitSwapChainOutput);
+      reshade::unregister_event<reshade::addon_event::init_command_list>(OnInitVfxCommandList);
       reshade::unregister_event<reshade::addon_event::reset_command_list>(
           ClearVfxCommandListDescriptors);
       reshade::unregister_event<reshade::addon_event::destroy_command_list>(
-          ClearVfxCommandListDescriptors);
+          OnDestroyVfxCommandList);
       reshade::unregister_event<reshade::addon_event::reset_command_list>(
           ClearUiDrawDetectionState);
       reshade::unregister_event<reshade::addon_event::destroy_command_list>(
