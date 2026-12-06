@@ -68,6 +68,15 @@ void BM_ProcessSample(float3 deltaPos, float3 viewVec, float samplingDir, float 
 [numthreads(8, 8, 1)]
 void main(uint3 vThreadID : SV_DispatchThreadID)
 {
+#ifdef ENDFIELD_GTAO_FULL_RES
+  uint gtao_width, gtao_height;
+  u0.GetDimensions(gtao_width, gtao_height);
+  float4 gtao_size = float4(gtao_width, gtao_height, 1.0f / gtao_width, 1.0f / gtao_height);
+  if (any(vThreadID.xy >= uint2(gtao_width, gtao_height))) return;
+#else
+#define gtao_size cb1[4]
+#endif
+
   float4 r0,r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11,r12,r13,r14,r15,r16;
 
   // RenoDX code start: select improved GTAO controls while preserving the game's values when disabled.
@@ -110,7 +119,7 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
   r0.xy = r0.xx * float2(0.754877687,0.569840312) + float2(0.5,0.5);
   r0.xy = frac(r0.xy);
   r0.zw = (uint2)vThreadID.xy;
-  float2 edge_uv = cb1[4].zw * r0.zw;
+  float2 edge_uv = gtao_size.zw * r0.zw;
   float4 edge_gather = t1.Gather(s0_s, edge_uv);
   float4 edge_diagonal = t1.Gather(s0_s, edge_uv, int2(1, 1));
   float4 edge_delta = float4(edge_gather.x, edge_diagonal.z, edge_gather.z, edge_diagonal.x) - edge_gather.y;
@@ -123,7 +132,7 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
   float edge_packed = dot(edge_strength, float4(0.250980407,0.0627451017,0.0156862754,0.00392156886));
   u1[vThreadID.xy] = edge_packed.x;
   r1.xyzw = float4(0.5,0.5,0.5,0.5) + r0.zwzw;
-  r2.xy = cb1[4].zw * r1.zw;
+  r2.xy = gtao_size.zw * r1.zw;
   r2.zw = t0.SampleLevel(s0_s, r2.xy, 0).xy;
   r2.zw = r2.zw * float2(2,2) + float2(-1,-1);
   r3.x = dot(float2(1,1), abs(r2.zw));
@@ -140,7 +149,7 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
   r4.xyz = cb0[1].xyz * r3.yyy;
   r3.xyw = cb0[0].xyz * r3.xxx + r4.xyz;
   r3.xyz = cb0[2].xyz * r3.zzz + r3.xyw;
-  r0.zw = cb1[4].zw * r0.zw;
+  r0.zw = gtao_size.zw * r0.zw;
   r0.z = t1.Gather(s0_s, r0.zw).y;
   r4.z = 0.999989986 * r0.z;
   r0.zw = r2.xy * float2(2,2) + float2(-1,-1);
@@ -169,7 +178,7 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
   r4.y = r4.y * r0.z;
   r0.w = r4.y / r0.w;
   r0.w = 1 + r0.w;
-  r5.xy = r1.zw * cb1[4].zw + cb1[4].zw;
+  r5.xy = r1.zw * gtao_size.zw + gtao_size.zw;
   r5.xy = r5.xy * float2(2,2) + float2(-1,-1);
   r4.y = cb0[13].x * r5.y;
   r4.y = cb0[12].x * r5.x + r4.y;
@@ -239,8 +248,8 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
     r6.w = max(0, r6.w);
     r6.w = min(_ao_max_mip, r6.w);
     r9.zw = round(r9.zw);
-    r9.zw = cb1[4].zw * r9.zw;
-    r10.xy = r1.zw * cb1[4].zw + r9.zw;
+    r9.zw = gtao_size.zw * r9.zw;
+    r10.xy = r1.zw * gtao_size.zw + r9.zw;
     r11.w = t1.SampleLevel(s0_s, r10.xy, r6.w).x;
     r10.xy = r10.xy * float2(2,2) + float2(-1,-1);
     r10.yz = cb0[13].xy * r10.yy;
@@ -248,7 +257,7 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
     r10.xy = cb0[14].xy + r10.xy;
     r10.xy = cb0[15].xy + r10.xy;
     r11.xy = r10.xy * r11.ww;
-    r9.zw = r1.zw * cb1[4].zw + -r9.zw;
+    r9.zw = r1.zw * gtao_size.zw + -r9.zw;
     r10.w = t1.SampleLevel(s0_s, r9.zw, r6.w).x;
     r9.zw = r9.zw * float2(2,2) + float2(-1,-1);
     r12.xy = cb0[13].xy * r9.ww;
@@ -305,8 +314,8 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
     r7.z = max(0, r7.z);
     r7.z = min(_ao_max_mip, r7.z);
     r10.xyzw = round(r8.xyzw);
-    r10.xyzw = cb1[4].zwzw * r10.xyzw;
-    r11.xyzw = r1.zwzw * cb1[4].zwzw + r10.xyzw;
+    r10.xyzw = gtao_size.zwzw * r10.xyzw;
+    r11.xyzw = r1.zwzw * gtao_size.zwzw + r10.xyzw;
     r12.w = t1.SampleLevel(s0_s, r11.xy, r7.z).x;
     r13.xyzw = r11.xyzw * float4(2,2,2,2) + float4(-1,-1,-1,-1);
     r14.xyzw = cb0[13].xyxy * r13.yyww;
@@ -314,7 +323,7 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
     r13.xyzw = cb0[14].xyxy + r13.xyzw;
     r13.xyzw = cb0[15].xyxy + r13.xyzw;
     r12.xy = r13.xy * r12.ww;
-    r10.xyzw = r1.xyzw * cb1[4].zwzw + -r10.xyzw;
+    r10.xyzw = r1.xyzw * gtao_size.zwzw + -r10.xyzw;
     r14.w = t1.SampleLevel(s0_s, r10.xy, r7.z).x;
     r15.xyzw = r10.xyzw * float4(2,2,2,2) + float4(-1,-1,-1,-1);
     r16.xyzw = cb0[13].xyxy * r15.yyww;

@@ -165,6 +165,10 @@ struct SPIRV_Cross_Input {
 };
 
 void comp_main() {
+#ifdef ENDFIELD_SSR_FULL_RES
+  uint w,h; _15.GetDimensions(w,h);
+  if(any(gl_GlobalInvocationID.xy>=uint2(w,h))) return;
+#endif
   int2 _98 = int2(gl_GlobalInvocationID.xy);
   float2 _104 = (float2(_98) + 0.5f.xx) * _5_m0.zw;
   float3 _106;
