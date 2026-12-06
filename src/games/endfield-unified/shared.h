@@ -24,16 +24,16 @@ struct ShaderInjectData {
   float hud_utility_opacity;
   float hud_viewport_height;
   float gamma_correction;
-  float reserved_psychov_anchors;
+  float color_correction_method;  // Reuses the retired anchor selector; preserves the injection layout.
   float intermediate_encoding;
-  float reserved_psychov_curve;
+  float hud_button_visible_mask;  // 19 exact integer bits; retains the injection layout.
   float swap_chain_decoding;
   float swap_chain_gamma_correction;
   float swap_chain_custom_color_space;
   float swap_chain_clamp_color_space;
   float swap_chain_encoding;
   float swap_chain_encoding_color_space;
-  float reserved_psychov_gamut;
+  float hud_button_hidden_mask;  // Bits 0-18: HUD buttons; 19-21: dialogue top/bottom/name.
   float fx_rcas_sharpening;
   float fx_rcas_amount;
   float tone_map_hdr_video;
@@ -64,8 +64,8 @@ struct ShaderInjectData {
   float fake_cloud_shadows;
   float latency_bar_viewport_width;
   float latency_bar_viewport_height;
-  float lut_color_strength;
-  float lut_lightness;
+  float color_grade_strength;
+  float color_grade_lightness;  // Preserves the 256-byte injection layout.
 };
 
 #ifndef __cplusplus

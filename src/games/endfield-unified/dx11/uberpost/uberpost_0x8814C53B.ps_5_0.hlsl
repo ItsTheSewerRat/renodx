@@ -177,9 +177,10 @@ void main(
       r0.w = log2(r0.w);
       r0.w = cb1[2].y * r0.w;
       r0.w = exp2(r0.w);
-      // RenoDX: apply vignette after the tone mapper.
-      float renodx_vignette = lerp(1.f, r0.w, VIGNETTE_STRENGTH);
-      r0.w = 1.f;
+      // Cinematic blinks retain the native colored mask before the LUT.
+      bool renodx_blink = cb1[1].w != 0.f;
+      float renodx_vignette = renodx_blink ? 1.f : lerp(1.f, r0.w, VIGNETTE_STRENGTH);
+      r0.w = renodx_blink ? r0.w : 1.f;
       r1.xyz = -cb1[4].zxy + float3(1,1,1);
       r1.xyz = r0.www * r1.xyz + cb1[4].zxy;
       r0.xyz = r1.xyz * r0.xyz;

@@ -1,4 +1,5 @@
-#include "../../common.hlsl"
+#include "../../lut_transform.hlsli"
+RWTexture2D<float4> endfield_lut_cache : register(u1);
 
 // ---- Created with 3Dmigoto v1.3.16 on Sun Oct 18 20:16:12 2026
 Texture2D<float4> t7 : register(t7);
@@ -221,46 +222,10 @@ void main(
   r0.x = 1 + -r0.x;
   r0.x = 1 / r0.x;
   r0.xyz = r1.xyz * r0.xxx;
-  // RenoDX: retain the graded AP1 signal before the game's tone curve.
-  float3 renodx_graded_ap1 = r0.xyz;
-  r1.xyz = r0.xyz * float3(2.93604493,2.93604493,2.93604493) + float3(0.887121975,0.887121975,0.887121975);
-  r1.xyz = r0.xyz * r1.xyz + float3(0.806888998,0.806888998,0.806888998);
-  r1.xyz = float3(1,1,1) / r1.xyz;
-  r1.xyz = max(float3(9.99999975e-005,9.99999975e-005,9.99999975e-005), r1.xyz);
-  r2.xyz = r0.xyz * float3(2.78508496,2.78508496,2.78508496) + float3(0.107772,0.107772,0.107772);
-  r2.xyz = r2.xyz * r0.xyz;
-  r0.x = dot(r0.xyz, float3(0.272228986,0.674081981,0.0536894985));
-  r0.x = -0.5 + r0.x;
-  r0.x = saturate(0.666666687 * r0.x);
-  r0.yzw = r2.xyz * r1.xyz;
-  r0.yzw = min(float3(1,1,1), r0.yzw);
-  // RenoDX code start: use the same LUT construction as the Vulkan path.
-  if (RENODX_TONE_MAP_TYPE >= 2.f) {
-    r0.yzw = renodx_graded_ap1;
-  } else if (RENODX_TONE_MAP_TYPE != 0.f) {
-    float3 renodx_per_channel = float3(ACESLikeScalar(renodx_graded_ap1.x), ACESLikeScalar(renodx_graded_ap1.y), ACESLikeScalar(renodx_graded_ap1.z));
-    float renodx_luminance = renodx::color::y::from::BT709(renodx_graded_ap1);
-    float3 renodx_luminance_color = renodx::color::correct::Luminance(renodx_graded_ap1, renodx_luminance, ACESLikeScalar(renodx_luminance));
-    r0.yzw = ApplyMBLowHueThenHighHueAndPurity(renodx_luminance_color, renodx_graded_ap1, renodx_per_channel);
+  uint cache_width, cache_height;
+  endfield_lut_cache.GetDimensions(cache_width, cache_height);
+  if (cache_height > 1 && v0.x < cache_width && v0.y < cache_height) {
+    endfield_lut_cache[uint2(v0.xy)] = float4(r0.xyz, 1.f);
   }
-  // RenoDX code end
-  r1.x = dot(r0.yzw, float3(0.272228986,0.674081981,0.0536894985));
-  r0.yzw = -r1.xxx + r0.yzw;
-  r0.yzw = r0.yzw * float3(0.930000007,0.930000007,0.930000007) + r1.xxx;
-  r1.x = dot(float3(1.70505154,-0.621790707,-0.083258681), r0.yzw);
-  r1.y = dot(float3(-0.130257145,1.14080286,-0.0105481902), r0.yzw);
-  r1.z = dot(float3(-0.0240032692,-0.128968775,1.15297163), r0.yzw);
-  r0.y = max(r1.x, r1.y);
-  r0.y = max(r0.y, r1.z);
-  r0.y = max(9.99999975e-006, r0.y);
-  r0.yzw = saturate(r1.xyz / r0.yyy);
-  r0.yzw = r0.yzw + -r1.xyz;
-  // RenoDX code start: preserve vanilla clipping only in Vanilla mode.
-  /* Vanilla 0xB0D85D93:
-  o0.xyz = saturate(r0.xxx * r0.yzw + r1.xyz);
-  */
-  o0.xyz = (RENODX_TONE_MAP_TYPE == 0.f) ? saturate(r0.xxx * r0.yzw + r1.xyz) : r1.xyz;
-  // RenoDX code end
-  o0.w = 1;
-  return;
+  o0 = EndfieldFinishLut(r0.xyz);
 }

@@ -295,8 +295,11 @@ float3 _422 = clamp(((log2(max((((lerp(_314, (_314 - ((_314 * (max((_14_m10.w * 
     float3 _458 = (pow(abs(_453), 0.4166666567325592041015625f.xxx) * 1.05499994754791259765625f) - 0.054999999701976776123046875f.xxx;
     bool3 _459 = bool3(_453.x <= 0.003130800090730190277099609375f.xxx.x, _453.y <= 0.003130800090730190277099609375f.xxx.y, _453.z <= 0.003130800090730190277099609375f.xxx.z);
     */
-    float renodx_vignette = lerp(1.0f, pow(clamp(1.0f - dot(_403, _403), 0.0f, 1.0f), _14_m2.y), VIGNETTE_STRENGTH);
-    LUTSampleResult lut_sample = LUTSAMPLE(_12, _14_m7.xyz, _11, ((lerp(_314, (_314 - ((_314 * (max((_14_m10.w * _341) * _341, _337 - _14_m10.x) / max(_337, 9.9999997473787516355514526367188e-05f))) * _14_m9.z)) + (float3(_324.x ? _327.x : _319.x, _324.y ? _327.y : _319.y, _324.z ? _327.z : _319.z) * _14_m11.xyz), _14_m9.x.xxx) * lerp(_14_m4.xyz, 1.0f.xxx, 1.0f.xxx)) * _14_m7.w));
+    // Cinematic blinks retain the native colored mask before the LUT.
+    bool renodx_blink = _14_m1.w != 0.f;
+    float renodx_vignette_mask = pow(clamp(1.0f - dot(_403, _403), 0.0f, 1.0f), _14_m2.y);
+    float renodx_vignette = renodx_blink ? 1.f : lerp(1.f, renodx_vignette_mask, VIGNETTE_STRENGTH);
+    LUTSampleResult lut_sample = LUTSAMPLE(_12, _14_m7.xyz, _11, ((lerp(_314, (_314 - ((_314 * (max((_14_m10.w * _341) * _341, _337 - _14_m10.x) / max(_337, 9.9999997473787516355514526367188e-05f))) * _14_m9.z)) + (float3(_324.x ? _327.x : _319.x, _324.y ? _327.y : _319.y, _324.z ? _327.z : _319.z) * _14_m11.xyz), _14_m9.x.xxx) * (renodx_blink ? lerp(_14_m4.xyz, 1.0f.xxx, renodx_vignette_mask.xxx) : 1.0f.xxx)) * _14_m7.w));
     float3 renodx_color = shader_injection.tone_map_type == 0.f ? SDRGRADE(lut_sample) : HDRGRADE(lut_sample);
     renodx_color *= renodx_vignette;
     float3 renodx_encoded = renodx::color::srgb::EncodeSafe(renodx_color);
