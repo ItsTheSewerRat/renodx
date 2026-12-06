@@ -27,9 +27,7 @@
 #include <sl_dlss_g.h>
 #include "./native_hooks.hpp"
 
-#pragma include_alias("vk_platform.h", "deps/glad/target/include/vk_platform.h")
-#include <deps/glad/target/include/glad/vulkan.h>
-#pragma include_alias("vk_platform.h", "vk_platform.h")
+#include "third_party/glad/vulkan.h"
 #include "../../mods/swapchain.hpp"
 #include "../../utils/render.hpp"
 #include "../../utils/resource_upgrade.hpp"

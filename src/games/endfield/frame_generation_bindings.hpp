@@ -6,9 +6,7 @@
 #include <span>
 #include <vector>
 
-#pragma include_alias("vk_platform.h", "deps/glad/target/include/vk_platform.h")
-#include <deps/glad/target/include/glad/vulkan.h>
-#pragma include_alias("vk_platform.h", "vk_platform.h")
+#include "third_party/glad/vulkan.h"
 
 namespace endfield::frame_generation {
 
