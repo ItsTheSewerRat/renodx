@@ -511,10 +511,12 @@ BOOL InitializeAddon(HMODULE h_module, DWORD fdw_reason) {
           }
           shader.on_replace = [hash](reshade::api::command_list* cmd_list) {
             if (renodx::utils::settings::preset_index == 0) return false;
-            auto* state = renodx::utils::shader::GetCurrentState(cmd_list);
-            if (state == nullptr) return false;
-            const auto* pipeline = state->stage_states[renodx::utils::shader::COMPUTE_INDEX].pipeline_details;
-            if (pipeline == nullptr || pipeline->injection_layout.handle == 0u || pipeline->injection_index == -1) {
+            const auto pipeline = renodx::utils::state::GetBoundShaderPipeline(cmd_list, reshade::api::pipeline_stage::compute_shader);
+            bool can_inject = false;
+            renodx::utils::pipeline::GetPipelineInfo(pipeline, [&](const auto& info) {
+              can_inject = info.details.injection_layout.handle != 0u && info.details.injection_index != -1;
+            });
+            if (!can_inject) {
               static std::atomic_flag reported = {};
               if (!reported.test_and_set(std::memory_order_relaxed)) {
                 renodx::utils::log::e("Enshrouded: native shader retained because its injection layout was not recognized; shader ",
