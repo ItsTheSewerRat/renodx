@@ -1,0 +1,268 @@
+#include "../../common.hlsl"
+
+// ---- Created with 3Dmigoto v1.3.16 on Sun Oct 18 20:16:12 2026
+Texture2D<float4> t2 : register(t2);
+
+Texture2D<float4> t1 : register(t1);
+
+Texture2D<float4> t0 : register(t0);
+
+SamplerState s0_s : register(s0);
+
+cbuffer cb1 : register(b1)
+{
+  float4 cb1[29];
+}
+
+cbuffer cb0 : register(b0)
+{
+  float4 cb0[28];
+}
+
+
+
+
+// 3Dmigoto declarations
+#define cmp -
+
+
+void main(
+  float4 v0 : SV_Position0,
+  float2 v1 : TEXCOORD0,
+  out float4 o0 : SV_Target0)
+{
+  const float4 icb[] = { { 0.500000, 0, 0, 0},
+                              { 1.000000, 0, 0, 0},
+                              { 1.500000, 0, 0, 0},
+                              { 2.000000, 0, 0, 0},
+                              { 2.500000, 0, 0, 0} };
+  float4 r0,r1,r2,r3,r4,r5,r6,r7,r8,r9;
+  uint4 bitmask, uiDest;
+  float4 fDest;
+
+  r0.x = dot(cb1[26].xy, v1.xy);
+  r0.x = cb1[26].z + r0.x;
+  r0.y = cmp(cb1[26].w < abs(r0.x));
+  if (r0.y != 0) {
+    r0.x = cmp(r0.x < 0);
+    r0.xyzw = r0.xxxx ? cb1[27].xyzw : cb1[28].xyzw;
+    r0.zw = v1.xy * r0.xy + r0.zw;
+    r1.xy = cmp(r0.zw < float2(0,0));
+    r1.x = (int)r1.y | (int)r1.x;
+    r1.yz = cmp(float2(1,1) < r0.zw);
+    r1.y = (int)r1.z | (int)r1.y;
+    r1.x = (int)r1.y | (int)r1.x;
+    if (r1.x == 0) {
+      r1.xy = -cb1[0].xy + v1.xy;
+      r1.z = dot(r1.xy, r1.xy);
+      r1.z = sqrt(r1.z);
+      r1.w = log2(r1.z);
+      r1.w = cb1[0].w * r1.w;
+      r1.w = exp2(r1.w);
+      r1.xy = r1.xy * r1.ww;
+      r1.z = max(0.00999999978, r1.z);
+      r1.z = 1 / r1.z;
+      r1.z = -1 + r1.z;
+      r1.z = cb1[25].z * r1.z + 1;
+      r1.xy = r1.xy * r1.zz;
+      r0.xy = r1.xy * r0.xy;
+      r1.xyzw = t0.SampleLevel(s0_s, r0.zw, 0).xyzw;
+      r2.xyz = r1.xyz;
+      r2.w = 0;
+      while (true) {
+        r3.x = cmp((int)r2.w >= 5);
+        if (r3.x != 0) break;
+      /* Vanilla 0x8F50D717: r3.x = icb[r2.w+0].x * cb1[0].z; */
+        r3.x = icb[r2.w+0].x * (cb1[0].z * CHROMATIC_ABERRATION_STRENGTH); // RenoDX: aberration strength.
+        r3.xy = -r0.xy * r3.xx + r0.zw;
+        r3.xyz = t0.SampleLevel(s0_s, r3.xy, 0).xyz;
+        r3.xyz = r3.xyz + r2.xyz;
+        r3.w = (int)r2.w + 1;
+        r2.xyzw = r3.xyzw;
+        continue;
+      }
+      r2.xyzw = r2.xyzz;
+      r3.xw = float2(0,0);
+      r3.yz = cb0[0].wz;
+      r4.xyzw = r3.xyzw + r0.zwzw;
+      r1.xyz = t0.SampleLevel(s0_s, r4.xy, 0).xyz;
+      r3.xyzw = -r3.zwxy + r0.zwzw;
+      r5.xyz = t0.SampleLevel(s0_s, r3.xy, 0).xyz;
+      r4.xyz = t0.SampleLevel(s0_s, r4.zw, 0).xyz;
+      r3.xyz = t0.SampleLevel(s0_s, r3.zw, 0).xyz;
+      r0.x = r1.x * 0.5 + r1.y;
+      r0.x = r1.z * 0.5 + r0.x;
+      r0.y = r5.x * 0.5 + r5.y;
+      r0.y = r5.z * 0.5 + r0.y;
+      r6.xyz = float3(0.166666672,0.166666672,0.166666672) * r2.xyz;
+      r2.x = r2.x * 0.0833333358 + r6.y;
+      r2.x = r2.w * 0.0833333358 + r2.x;
+      r2.y = r4.x * 0.5 + r4.y;
+      r2.y = r4.z * 0.5 + r2.y;
+      r2.z = r3.x * 0.5 + r3.y;
+      r2.z = r3.z * 0.5 + r2.z;
+      r7.xyz = min(r5.xyz, r4.xyz);
+      r7.xyz = min(r7.xyz, r1.xyz);
+      r7.xyz = min(r7.xyz, r3.xyz);
+      r8.xyz = max(r5.xyz, r4.xyz);
+      r8.xyz = max(r8.xyz, r1.xyz);
+      r8.xyz = max(r8.xyz, r3.xyz);
+      r9.xyz = float3(0.25,0.25,0.25) / r8.xyz;
+      r9.xyz = r9.xyz * r7.xyz;
+      r8.xyz = float3(1,1,1) + -r8.xyz;
+      r7.xyz = r7.xyz * float3(4,4,4) + float3(-4,-4,-4);
+      r7.xyz = float3(1,1,1) / r7.xyz;
+      r7.xyz = r8.xyz * r7.xyz;
+      r7.xyz = max(-r9.xyz, r7.xyz);
+      r2.w = max(r7.y, r7.z);
+      r2.w = max(r7.x, r2.w);
+      r2.w = min(0, r2.w);
+      r2.w = max(-0.1875, r2.w);
+      r2.w = cb1[24].x * r2.w;
+      r3.w = r0.x + r0.y;
+      r3.w = r3.w + r2.y;
+      r3.w = r3.w + r2.z;
+      r3.w = r3.w * 0.25 + -r2.x;
+      r4.w = max(r2.x, r0.y);
+      r4.w = max(r4.w, r0.x);
+      r5.w = max(r2.y, r2.z);
+      r4.w = max(r5.w, r4.w);
+      r0.y = min(r2.x, r0.y);
+      r0.x = min(r0.x, r0.y);
+      r0.y = min(r2.y, r2.z);
+      r0.x = min(r0.x, r0.y);
+      r0.x = r4.w + -r0.x;
+      r0.x = 1 / r0.x;
+      r0.x = saturate(abs(r3.w) * r0.x);
+      r0.x = r0.x * -0.5 + 1;
+      r0.x = r2.w * r0.x;
+      r0.y = r0.x * 4 + 1;
+      r0.y = 1 / r0.y;
+      r1.xyz = r5.zxy + r1.zxy;
+      r1.xyz = r1.xyz + r3.zxy;
+      r1.xyz = r1.xyz + r4.zxy;
+      r1.xyz = r0.xxx * r1.xyz + r6.zxy;
+      r1.xyz = r1.xyz * r0.yyy;
+      r2.xyz = cb0[27].xxx * r1.xyz;
+      r0.xyz = t1.SampleLevel(s0_s, r0.zw, 0).xyz;
+      r0.w = -cb1[9].z + 1;
+      r3.xyz = r0.zxy * r0.www;
+      r3.xyz = cmp(float3(0.300000012,0.300000012,0.300000012) < r3.xyz);
+      r4.xyz = log2(r0.zxy);
+      r4.xyz = float3(0.330000013,0.330000013,0.330000013) * r4.xyz;
+      r4.xyz = exp2(r4.xyz);
+      r4.xyz = r4.xyz * float3(1.49380004,1.49380004,1.49380004) + float3(-0.699999988,-0.699999988,-0.699999988);
+      r0.w = max(r2.y, r2.z);
+      r0.w = max(r0.w, r2.x);
+      r5.xy = -cb1[10].yx + r0.ww;
+      r2.w = max(0, r5.x);
+      r2.w = min(cb1[10].z, r2.w);
+      r5.xz = -cb1[1].xy + v1.xy;
+      r3.w = -cb1[2].x + 1;
+      r3.w = cb1[1].w * r3.w + cb1[2].x;
+      r5.xz = abs(r5.xz) * r3.ww;
+      r3.w = saturate(cb1[2].x * 1.04999995);
+      r3.w = r3.w * 1.5 + -1;
+      r3.w = cb1[1].w * r3.w + 1;
+      r3.w = r5.x * r3.w;
+      r4.w = cb1[2].x * 2 + -1;
+      r4.w = cb1[1].w * r4.w + 1;
+      r5.x = saturate(cb1[2].x + -2.79999995);
+      r5.x = 5 * r5.x;
+      r6.y = saturate(r5.z * r4.w + r5.x);
+      r4.w = cb0[27].z + -1;
+      r4.w = cb1[2].w * r4.w + 1;
+      r5.x = cb0[27].z * 0.5625 + -r4.w;
+      r4.w = cb1[1].w * r5.x + r4.w;
+      r6.x = saturate(r4.w * r3.w);
+      r5.xz = log2(r6.xy);
+      r5.xz = cb1[2].zz * r5.xz;
+      r5.xz = exp2(r5.xz);
+      r2.w = r2.w * r2.w;
+      r2.w = cb1[10].w * r2.w;
+      r2.w = max(r2.w, r5.y);
+      r0.w = max(9.99999975e-005, r0.w);
+      r0.w = r2.w / r0.w;
+      r6.xyz = r2.xyz * r0.www;
+      r6.xyz = -r6.xyz * cb1[9].zzz + r2.xyz;
+      r0.xyz = r3.xyz ? r4.xyz : r0.zxy;
+      r0.xyz = r0.xyz * cb1[11].zxy + r6.xyz;
+      r0.xyz = -r1.xyz * cb0[27].xxx + r0.xyz;
+      r0.xyz = cb1[9].xxx * r0.xyz + r2.xyz;
+      r0.w = dot(r5.xz, r5.xz);
+      r0.w = 1 + -r0.w;
+      r0.w = max(0, r0.w);
+      r0.w = log2(r0.w);
+      r0.w = cb1[2].y * r0.w;
+      r0.w = exp2(r0.w);
+      // RenoDX: apply vignette after the tone mapper.
+      float renodx_vignette = lerp(1.f, r0.w, VIGNETTE_STRENGTH);
+      r0.w = 1.f;
+      r1.xyz = -cb1[4].zxy + float3(1,1,1);
+      r1.xyz = r0.www * r1.xyz + cb1[4].zxy;
+      r0.xyz = r1.xyz * r0.xyz;
+      r0.xyz = cb1[7].www * r0.xyz;
+      // RenoDX code start: shared Vulkan/DX11 LUT sampling and grading.
+      /* Vanilla 0x8F50D717:
+      r0.xyz = r0.xyz * float3(5.55555582,5.55555582,5.55555582) + float3(0.0479959995,0.0479959995,0.0479959995);
+      r0.xyz = max(float3(0,0,0), r0.xyz);
+      r0.xyz = log2(r0.xyz);
+      r0.xyz = saturate(r0.xyz * float3(0.0734997839,0.0734997839,0.0734997839) + float3(0.386036009,0.386036009,0.386036009));
+      r0.yzw = cb1[7].zzz * r0.xyz;
+      r0.y = floor(r0.y);
+      r1.xy = cb1[7].xy * float2(0.5,0.5);
+      r1.yz = r0.zw * cb1[7].xy + r1.xy;
+      r1.x = r0.y * cb1[7].y + r1.y;
+      r2.xyz = t2.SampleLevel(s0_s, r1.xz, 0).xyz;
+      r3.x = cb1[7].y;
+      r3.y = 0;
+      r0.zw = r3.xy + r1.xz;
+      r1.xyz = t2.SampleLevel(s0_s, r0.zw, 0).xyz;
+      r0.x = r0.x * cb1[7].z + -r0.y;
+      r0.yzw = r1.xyz + -r2.xyz;
+      r0.xyz = r0.xxx * r0.yzw + r2.xyz;
+      */
+      LUTSampleResult lut_sample = LUTSAMPLE(s0_s, cb1[7].xyz, t2, r0.yzx);
+      r0.xyz = (RENODX_TONE_MAP_TYPE == 0.f ? SDRGRADE(lut_sample) : HDRGRADE(lut_sample)) * renodx_vignette;
+      // RenoDX code end
+      // RenoDX: capture color before native sRGB calculations reuse its registers.
+      float3 renodx_encoded = renodx::color::srgb::EncodeSafe(r0.xyz);
+      r1.xyz = float3(12.9200001,12.9200001,12.9200001) * r0.xyz;
+      r2.xyz = log2(abs(r0.xyz));
+      r2.xyz = float3(0.416666657,0.416666657,0.416666657) * r2.xyz;
+      r2.xyz = exp2(r2.xyz);
+      r2.xyz = r2.xyz * float3(1.05499995,1.05499995,1.05499995) + float3(-0.0549999997,-0.0549999997,-0.0549999997);
+      r0.xyz = cmp(float3(0.00313080009,0.00313080009,0.00313080009) >= r0.xyz);
+      // RenoDX code start: preserve extended values through sRGB encoding.
+      /* Vanilla 0x8F50D717:
+      r0.xyz = r0.xyz ? r1.xyz : r2.xyz;
+      */
+      r0.xyz = renodx_encoded;
+      // RenoDX code end
+      r1.xy = cb0[0].xy * v1.xy;
+      r0.w = dot(float2(171,231), r1.xy);
+      r1.xyz = float3(0.00970873795,0.0140845068,0.010309278) * r0.www;
+      r1.xyz = frac(r1.xyz);
+      r1.xyz = float3(-0.5,-0.5,-0.5) + r1.xyz;
+      // RenoDX code start: replace SDR dither with optional linear grain.
+      /* Vanilla 0x8F50D717:
+      o0.xyz = r1.xyz * float3(0.0013725491,0.0013725491,0.0013725491) + r0.xyz;
+      */
+      o0.xyz = r0.xyz;
+      // RenoDX code end
+      o0.w = min(1, r1.w);
+      // RenoDX code start: encode the HDR intermediate after native compositing.
+      o0.xyz = renodx::color::srgb::DecodeSafe(o0.xyz);
+      if (CUSTOM_GRAIN_STRENGTH > 0.f) {
+        o0.xyz = renodx::effects::ApplyFilmGrain(o0.xyz, v1.xy, CUSTOM_RANDOM, CUSTOM_GRAIN_STRENGTH * 0.03f);
+      }
+      o0.xyz = renodx::draw::RenderIntermediatePass(o0.xyz);
+      // RenoDX code end
+    } else {
+      o0.xyzw = float4(0,0,0,1);
+    }
+  } else {
+    o0.xyzw = float4(0,0,0,1);
+  }
+  return;
+}

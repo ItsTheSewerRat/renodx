@@ -1,0 +1,469 @@
+[
+  {
+    "vulkan": "0x046ABF0E",
+    "dx11": "0xA45EA9B0",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "RADIAL_BLUR"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x05B6EFDA",
+    "dx11": "0xCD8C71E0",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "DIRTY_LENS",
+          "PERFORM_SHARPEN",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x071C2528",
+    "dx11": "0x56BB70CF",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "PERFORM_SHARPEN",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x0FDE5322",
+    "dx11": "0x6F079AD0",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "PERFORM_SHARPEN",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x249C6796",
+    "dx11": "0x87E93A5E",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "DIRTY_LENS",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x24BC5D5D",
+    "dx11": "0x7197FC20",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "RADIAL_BLUR",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x25384F38",
+    "dx11": "0x30CF8A9D",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "PERFORM_SHARPEN"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x3CCA98C7",
+    "dx11": "0x9F1888CE",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "DIRTY_LENS",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x3D4DA753",
+    "dx11": "0x592886D6",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x45099205",
+    "dx11": "0x8814C53B",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "DIRTY_LENS",
+          "PERFORM_SHARPEN",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x554DED63",
+    "dx11": "0xDA4B8E10",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "RADIAL_BLUR"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x580F67D0",
+    "dx11": "0xFA92B3F3",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "DIRTY_LENS",
+          "PERFORM_SHARPEN",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x5A9D713C",
+    "dx11": "0xECDE8E7F",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "PERFORM_SHARPEN",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x5CCD4219",
+    "dx11": "0x884546D2",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x62ECFD08",
+    "dx11": "0x8F50D717",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "PERFORM_SHARPEN",
+          "RADIAL_BLUR",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x7198D951",
+    "dx11": "0x55FF5FF1",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "DIRTY_LENS",
+          "PERFORM_SHARPEN",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION",
+          "USER_LUT",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x7308D06C",
+    "dx11": "0x329E61C7",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "DIRTY_LENS",
+          "RADIAL_BLUR",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x7AA78428",
+    "dx11": "0xF660A473",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "DIRTY_LENS",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x8122C29C",
+    "dx11": "0x99A0C4B5",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x8296537B",
+    "dx11": "0x0F702CB3",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "PERFORM_SHARPEN",
+          "RADIAL_BLUR"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x8D3E49CC",
+    "dx11": "0x23E7EEC0",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0x9F531831",
+    "dx11": "0x491BF8C1",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "PERFORM_SHARPEN",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0xA5A4DFC6",
+    "dx11": "0xC4FFB295",
+    "pass_keywords": [
+      [
+        "UberPost_BWFlash",
+        [
+          "BLOOM",
+          "BWFLASHTEX",
+          "RADIAL_BLUR"
+        ]
+      ],
+      [
+        "UberPost_BWFlash",
+        [
+          "BLOOM",
+          "BWFLASHTEX",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0xA71B71C5",
+    "dx11": "0xBE684C3E",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "PERFORM_SHARPEN",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0xD7D74BB1",
+    "dx11": "0xE591A75A",
+    "pass_keywords": [
+      [
+        "UberPost_BWFlash",
+        [
+          "BLOOM",
+          "RADIAL_BLUR"
+        ]
+      ],
+      [
+        "UberPost_BWFlash",
+        [
+          "BLOOM",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0xDD13270F",
+    "dx11": "0xD2146CB1",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "RADIAL_BLUR",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0xE43773D6",
+    "dx11": "0xF3AFF020",
+    "pass_keywords": [
+      [
+        "UberPost_BWFlash",
+        [
+          "BLOOM",
+          "BWFLASHTEX",
+          "BWMASKTEX",
+          "RADIAL_BLUR"
+        ]
+      ],
+      [
+        "UberPost_BWFlash",
+        [
+          "BLOOM",
+          "BWFLASHTEX",
+          "BWMASKTEX",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0xE5DCBD02",
+    "dx11": "0x074841A9",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "DIRTY_LENS",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0xEE28F633",
+    "dx11": "0x448B103E",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "RADIAL_BLUR_CHROMATIC_ABERRATION",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0xF478CFB0",
+    "dx11": "0x37FE23EB",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "PERFORM_SHARPEN"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0xF89C0AB1",
+    "dx11": "0xDC82D652",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "RADIAL_BLUR_CHROMATIC_ABERRATION"
+        ]
+      ]
+    ]
+  },
+  {
+    "vulkan": "0xFADF3643",
+    "dx11": "0x6D35CF71",
+    "pass_keywords": [
+      [
+        "UberPost",
+        [
+          "BLOOM",
+          "DIRTY_LENS",
+          "PERFORM_SHARPEN",
+          "RADIAL_BLUR_CHROMATIC_ABERRATION",
+          "VIGNETTE"
+        ]
+      ]
+    ]
+  }
+]
