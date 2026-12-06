@@ -26,7 +26,8 @@ static void OnInitNotificationSwapchain(reshade::api::swapchain* swapchain, bool
   if (data == nullptr || data->view.handle != 0u) return;
   // Vulkan initial-data uploads require an immediate command list. Device
   // initialization runs before its queues exist; swapchain creation does not.
-  std::array<uint32_t, ENDFIELD_HUD_BUTTON_COUNT> initial = {};
+  // One additional GPU observation slot guards the dialogue speaker-name mask.
+  std::array<uint32_t, ENDFIELD_HUD_BUTTON_COUNT + 1> initial = {};
   reshade::api::subresource_data upload = {.data = initial.data()};
   if (!device->create_resource(
           reshade::api::resource_desc(sizeof(initial), reshade::api::memory_heap::gpu_only,

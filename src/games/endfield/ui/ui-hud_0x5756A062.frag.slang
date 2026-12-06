@@ -1,4 +1,4 @@
-#include "./hud_visibility.hlsli"
+#include "./hud_materials.hlsli"
 
 static float4 _90;
 static float _91;
@@ -179,36 +179,8 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     _6 = stage_input._6;
     frag_main();
     SPIRV_Cross_Output stage_output;
-    // RenoDX code start: recognize the small orange notification pulse before
-    // hiding it. Use its projected sprite center so a badge crossing a hit-area
-    // edge cannot notify two neighboring buttons.
-    uint hud_flags = uint(shader_injection.hud_draw_enabled);
-    if ((hud_flags & 1u) != 0u && (hud_flags & 12582912u) != 0u
-        && shader_injection.hud_viewport_height > 0.f && shader_injection.ui_aspect_ratio > 0.f) {
-        uint texture_width, texture_height;
-        _21.GetDimensions(texture_width, texture_height);
-        float2 dx = ddx(_4), dy = ddy(_4);
-        float determinant = dx.x * dy.y - dx.y * dy.x;
-        if (texture_width == 64u && texture_height == 64u && abs(determinant) > 1e-10f
-            && _7.a > 0.02f && _7.r > _7.g * 1.3f && _7.g > _7.b * 1.5f) {
-            float scale = EndfieldHudScale(shader_injection.hud_viewport_height, shader_injection.ui_aspect_ratio);
-            float2 delta = 0.5f.xx - _4;
-            float2 center = stage_input.position.xy
-                + float2(dy.y * delta.x - dy.x * delta.y, dx.x * delta.y - dx.y * delta.x) / determinant;
-            float2 extent = float2(length(float2(dy.y, -dx.y)), length(float2(-dy.x, dx.x))) / abs(determinant) * scale;
-            center = EndfieldHudPosition(center) * scale;
-            int button = EndfieldHudButton(center.x, center.y,
-                shader_injection.hud_viewport_height / shader_injection.ui_aspect_ratio * scale,
-                                 shader_injection.hud_viewport_height * scale);
-            if (all(extent >= 5.f) && all(extent <= 100.f)
-                && (hud_flags & uint(EndfieldHudNotificationFlag(button))) != 0u) {
-                InterlockedExchange(hud_notification_history[button], uint(shader_injection.hud_notification_tick) & 0x1FFFFFu);
-            }
-        }
-    }
-    // RenoDX code end
-    // RenoDX: fade only the classified gameplay HUD region; preserve premultiplied blending.
-    _7 *= EndfieldHudOpacity(EndfieldHudPosition(stage_input.position.xy));
+    // RenoDX: shared HUD classification for Vulkan and DX11.
+    _7 = EndfieldHudNotificationSprite(_21, _4, stage_input.position.xy, _7);
     stage_output._7 = _7;
     return stage_output;
 }

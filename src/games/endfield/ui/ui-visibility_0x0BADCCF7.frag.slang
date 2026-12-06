@@ -277,7 +277,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     // RenoDX code end
     SPIRV_Cross_Output stage_output;
     // RenoDX: fade only the classified gameplay HUD region; preserve premultiplied blending.
-    _10 *= EndfieldHudOpacity(EndfieldHudPosition(stage_input.position.xy));
+    _10 *= EndfieldHudOpacity(EndfieldHudPosition(stage_input.position.xy)) * EndfieldDialogueNameOpacity(EndfieldHudPosition(stage_input.position.xy));
     stage_output._10 = _10;
     return stage_output;
 }

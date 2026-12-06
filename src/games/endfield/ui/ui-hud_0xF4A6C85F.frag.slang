@@ -1,4 +1,4 @@
-#include "./hud_visibility.hlsli"
+#include "./hud_materials.hlsli"
 
 struct _11
 {
@@ -178,19 +178,8 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     _6 = stage_input._6;
     frag_main();
     SPIRV_Cross_Output stage_output;
-    // RenoDX code start: classify the complete native mask instead of cutting
-    // its map image and soft border at a second, approximate circular mask.
-    float2 mask_dx = ddx(_4.zw);
-    float2 mask_dy = ddy(_4.zw);
-    float determinant = mask_dx.x * mask_dy.y - mask_dx.y * mask_dy.x;
-    float2 hud_position = stage_input.position.xy;
-    if (abs(determinant) > 1e-10f) {
-        float2 delta = 0.5f - _4.zw;
-        hud_position += float2(delta.x * mask_dy.y - delta.y * mask_dy.x,
-                               mask_dx.x * delta.y - mask_dx.y * delta.x) / determinant;
-    }
-    _7 *= EndfieldHudOpacity(EndfieldHudPosition(hud_position));
-    // RenoDX code end
+    // RenoDX: shared HUD classification for Vulkan and DX11.
+    _7 = EndfieldHudMaskedSprite(_4.zw, stage_input.position.xy, _7);
     stage_output._7 = _7;
     return stage_output;
 }
