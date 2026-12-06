@@ -64,6 +64,10 @@ inline void Configure(renodx::mods::shader::CustomShaders* shaders) {
         return has_injection;
       };
   for (auto& [hash, shader] : *shaders) {
+    if (!shader.code.empty()) {
+      shader.code_by_device.emplace(kSupportedApi, shader.code);
+      shader.code = {};
+    }
     shader.on_replace = [callback = std::move(shader.on_replace)](auto* cmd_list) {
       return IsSupported(cmd_list->get_device()) && (!callback || callback(cmd_list));
     };

@@ -69,11 +69,7 @@ enum class Metric { VFX_DESCRIPTORS };
 struct Scope { explicit Scope(Metric) {} };
 }
 namespace endfield::renderer {
-bool IsSupported(reshade::api::device* device) { return device->get_api() != reshade::api::device_api::d3d12; }
-}
-namespace renodx::utils::state {
-reshade::api::resource_view GetBoundResourceView(reshade::api::command_list*, reshade::api::shader_stage,
-                                               reshade::api::descriptor_type, uint32_t, uint32_t) { return {777}; }
+bool IsSupported(reshade::api::device* device) { return device->get_api() == reshade::api::device_api::vulkan; }
 }
 '''
 state = source[source.index("constexpr size_t kVfxTextureBindingCount"):
@@ -130,7 +126,7 @@ int main() {
   assert(GetBoundVfxTextureView(&b, 99).handle == 0);
   device dx{device_api::d3d11};
   command_list dx_command{&dx};
-  assert(GetBoundVfxTextureView(&dx_command, 2).handle == 777);
+  assert(GetBoundVfxTextureView(&dx_command, 2).handle == 0);
   DESTROY
   std::cout << "VFX table/push/copy/reset/isolation/lifecycle checks passed.\n";
 }

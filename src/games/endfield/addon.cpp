@@ -838,7 +838,6 @@ void CacheVfxTextureCrc(
   for (size_t i = 0u; i < vfx_boost_matches.size(); ++i) {
     if (texture_crc == vfx_boost_matches[i].texture_crc) {
       ++vfx_match_view_counts[i];
-      break;
     }
   }
 }
@@ -849,7 +848,6 @@ void RemoveCachedVfxTextureViewLocked(uint64_t image_view) {
     for (size_t i = 0u; i < vfx_boost_matches.size(); ++i) {
       if (cached_crc->second == vfx_boost_matches[i].texture_crc) {
         if (vfx_match_view_counts[i] != 0u) --vfx_match_view_counts[i];
-        break;
       }
     }
     vfx_texture_crcs.erase(cached_crc);
@@ -1594,10 +1592,10 @@ uint32_t ObserveHudDraw(reshade::api::command_list* cmd_list, uint32_t vertex_co
       texture_flags = endfield::hud::ClassifyHudTexture(device->get_resource_desc(device->get_resource_from_view(view)));
     }
   }
-  const bool minimap = hash == 0xF4A6C85Fu && vertex_hash == 0x86CC3D8Cu
+  const bool minimap = minimap_shader
       && (texture_flags & endfield::hud::MINIMAP_TEXTURE) != 0u;
   // Unknown/loading textures end the HUD batch; never inherit region masks.
-  const bool non_hud_sprite = hash == 0xDED9BC60u
+  const bool non_hud_sprite = sprite_shader
       && (texture_flags & endfield::hud::HUD_SPRITE_TEXTURE) == 0u;
   const std::lock_guard lock(ui_draw_detection_mutex);
   auto& state = ui_draw_detection_states[GetCommandListKey(cmd_list)];
@@ -2993,15 +2991,14 @@ bool OnDrawIndexed(
   if (ui_hidden
       && std::ranges::find(kVulkanDirectHidePixelShaderHashes, pixel_shader_hash)
              != kVulkanDirectHidePixelShaderHashes.end()) {
-    const std::lock_guard lock(ui_draw_detection_mutex);
-    ui_draw_detection_states[command_list_key].draw_call_vertex_count = 0;
     return true;
   }
 
   const bool is_latency_bar_draw_candidate =
       ping_geometry_candidate
-      && vertex_shader_hash == kVulkanLatencyBarShaderPair.vertex_shader_hash
-      && pixel_shader_hash == kVulkanLatencyBarShaderPair.pixel_shader_hash;
+      && ((vertex_shader_hash == kVulkanLatencyBarShaderPair.vertex_shader_hash
+           && pixel_shader_hash == kVulkanLatencyBarShaderPair.pixel_shader_hash)
+          || (vertex_shader_hash == 0x780B88C8u && pixel_shader_hash == 0xFF6B00AAu));
   const bool is_shared_uid_ping_draw_candidate =
       ping_geometry_candidate
       && vertex_shader_hash == kVulkanSharedUidPingShaderPair.vertex_shader_hash
@@ -3034,7 +3031,6 @@ bool OnDrawIndexed(
     state.is_uid_input_candidate = uid_geometry_candidate
                                    && (pixel_shader_hash == kVulkanUidPixelShaderHash
                                        || pixel_shader_hash == kVulkanSharedUidPingPixelShaderHash);
-    state.draw_call_vertex_count = 0;
     is_uid_input_candidate = state.is_uid_input_candidate;
   }
 

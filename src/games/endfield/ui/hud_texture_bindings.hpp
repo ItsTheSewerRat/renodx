@@ -45,6 +45,7 @@ static uint8_t ClassifyHudTexture(const reshade::api::resource_desc& desc) {
 }
 
 static reshade::api::resource_view GetBoundTexture(reshade::api::command_list* cmd_list, uint32_t binding) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::HUD_TEXTURES);
   const auto view = renodx::utils::state::GetBoundResourceView(
       cmd_list, reshade::api::shader_stage::pixel,
       reshade::api::descriptor_type::texture_shader_resource_view, binding, 3u);

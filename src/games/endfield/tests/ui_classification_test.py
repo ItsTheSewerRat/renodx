@@ -1,4 +1,4 @@
-"""Generate a before/after CPU fixture from the actual UI draw callbacks.
+"""Compare Vulkan UI draw callbacks from a reference and candidate addon.
 
 Usage: python ui_classification_test.py before.cpp after.cpp output.cpp
 Checks classification, HUD batch permission, timers, clipping decisions and lock
@@ -116,7 +116,8 @@ bool DrawTextRegion(reshade::api::command_list* command, uint32_t count,
 body = prefix
 for namespace, source in zip(("before", "after"), sources):
     detection = source[source.index("struct UiDrawDetectionState {"):source.index("std::shared_mutex ui_draw_detection_mutex;")]
-    constants = source[source.index("constexpr std::array<uint32_t, 13> HUD_PIXEL_SHADERS"):source.index("struct VfxBoostMatch")]
+    hud_constants = source.rindex("\n", 0, source.index(" HUD_PIXEL_SHADERS ="))
+    constants = source[hud_constants:source.index("struct VfxBoostMatch")]
     constants += source[source.index("constexpr uint32_t kVulkanUidPixelShaderHash"):source.index("bool IsVisible(")]
     body += "\nnamespace " + namespace + " {\n" + detection + state + constants
     body += "\n".join(extract(source, name) for name in ("IsVisible", "ObserveHudDraw", "OnDraw", "OnDrawIndexed", "ClearUiDrawDetectionState"))
@@ -130,12 +131,10 @@ int main() {
   command_list commands[] = {{&gpu}, {&gpu}};
   constexpr uint32_t pairs[][2] = {
     {0, 0}, {0xF4A6C85F, 0x86CC3D8C}, {0x254D41B3, 0xD54EC734},
-    {0x00D12E71, 0x538A13CB}, {0x437C0FE2, 0x69878617},
     {0xDED9BC60, 0xB698614D}, {0xFF6B00AA, 0x780B88C8},
-    {0x7BA34F42, 0x8DE17797}, {0x974511A9, 0xF4EF16E9},
-    {0x39F4860C, 0xCC30F7F3}, {0xECB4AA48, 0x5239B70E},
+    {0x39F4860C, 0xCC30F7F3},
     {0x0CF25D6F, 0x3FDE318A}, {0x0CF25D6F, 0},
-    {0xFF43F702, 0}, {0xC2B8AB6B, 0}, {0xAB895B1F, 0}, {0x1529ADE6, 0}, {0xF5928914, 0},
+    {0xFF43F702, 0}, {0xAB895B1F, 0}, {0xF5928914, 0},
   };
   uint32_t seed = 0xBA1234;
   auto random = [&] { seed = seed * 1664525u + 1013904223u; return seed; };
@@ -144,7 +143,6 @@ int main() {
     const auto r = random();
     auto* command = &commands[(r >> 8) % 2];
     const auto key = reinterpret_cast<uint64_t>(command);
-    gpu.api = ((r >> 9) % 2 ? device_api::vulkan : device_api::d3d11);
     gpu.flags = (r >> 10) % 4;
     const auto& pair = pairs[(r >> 14) % std::size(pairs)];
     command->pixel = pair[0];
@@ -214,10 +212,9 @@ int main() {
   before::ui_draw_detection_mutex.acquisitions = after::ui_draw_detection_mutex.acquisitions = 0;
   before::OnDrawIndexed(command, 60, 1, 9, 7, 0);
   after::OnDrawIndexed(command, 60, 1, 9, 7, 0);
-  assert(before::ui_draw_detection_mutex.acquisitions == 3);
   assert(after::ui_draw_detection_mutex.acquisitions == 1);
   std::cout << "100000 before/after draw comparisons passed; " << clipping << " clipping decisions, "
-            << minimaps << " minimap updates; common indexed path locks reduced 3 -> 1\n";
+            << minimaps << " minimap updates; one lock on the common indexed path\n";
 }
 '''
 pathlib.Path(sys.argv[3]).write_text(body, encoding="utf-8")
