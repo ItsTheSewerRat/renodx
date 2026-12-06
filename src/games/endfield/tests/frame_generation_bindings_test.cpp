@@ -63,5 +63,27 @@ int main() {
   assert(bindings.Matches(0u, {}));
   assert(!bindings.Matches(0x200u, original));
 
+  // Repeated binds and command-list/layout resets retain storage, but never
+  // replay inactive batches or offsets from a preceding recording.
+  bindings.Record(layout, 0u, 2u, sets, 3u, offsets);
+  const auto* set_storage = bindings.batches[0].sets.data();
+  const auto* offset_storage = bindings.batches[0].offsets.data();
+  for (unsigned i = 0u; i < 10000u; ++i) {
+    bindings.Record(layout, 0u, 2u, sets, 3u, offsets);
+    assert(bindings.batches[0].sets.data() == set_storage);
+    assert(bindings.batches[0].offsets.data() == offset_storage);
+  }
+  bindings.Reset();
+  assert(bindings.Matches(0u, {}));
+  replayed.clear();
+  bindings.Restore(VK_NULL_HANDLE, Bind);
+  assert(replayed.empty());
+  bindings.Record(layout, 0u, 2u, sets, 0u, nullptr);
+  assert(bindings.batches[0].sets.data() == set_storage);
+  assert(bindings.batches[0].offsets.empty());
+  bindings.Record(reinterpret_cast<VkPipelineLayout>(0x200u), 0u, 2u, sets, 3u, offsets);
+  assert(bindings.batches[0].sets.data() == set_storage);
+  assert(bindings.batches[0].offsets.data() == offset_storage);
+
   std::cout << "Graphics descriptor restoration tests passed.\n";
 }
