@@ -1,6 +1,6 @@
 #include "./shared.h"
 #include "../../shaders/color/macleod_boynton.hlsl"
-#include "./psychov31.hlsli"
+#include "../../shaders/tonemap/psychov/test35.hlsl"
 
 static inline float3 AutoHDRVideo(float3 sdr_video) {
   if (RENODX_TONE_MAP_TYPE == 0.f || RENODX_TONE_MAP_HDR_VIDEO == 0.f) {
@@ -122,6 +122,32 @@ float3 CorrectHueAndPurityMBGated(
   float2 final_mb_xy = white + blended_unit * max(applied_purity, 0.f);
   float3 final_bt2020 = renodx::color::bt2020::from::MacLeodBoynton(final_mb_xy, target_mb.z);
   return renodx::color::bt709::from::BT2020(final_bt2020);
+}
+
+float3 ApplyColorCorrection(float3 color, float3 reference, float hue_strength, float chroma_strength) {
+  if (hue_strength <= 0.f && chroma_strength <= 0.f) return color;
+  if (shader_injection.color_correction_method < 0.5f) {
+    return CorrectHueAndPurityMBGated(color, reference, hue_strength, 0.5f, 1.f, chroma_strength, 1.f);
+  }
+
+  // Both correction methods use the same AP1 Reinhard reference supplied by the grading pass.
+  float3 perceptual = renodx::color::ictcp::from::BT709(color);
+  float3 perceptual_reference = renodx::color::ictcp::from::BT709(reference);
+  float chroma = length(perceptual.yz);
+  float chroma_ratio = 1.f;
+  if (hue_strength > 0.f && chroma > 1e-6f) {
+    float original_chroma = chroma;
+    perceptual.yz = lerp(perceptual.yz, perceptual_reference.yz, saturate(hue_strength));
+    chroma = length(perceptual.yz);
+    chroma_ratio = renodx::math::DivideSafe(original_chroma, chroma, 1.f);
+  }
+  if (chroma_strength > 0.f) {
+    chroma_ratio = lerp(chroma_ratio,
+                        renodx::math::DivideSafe(length(perceptual_reference.yz), chroma, 1.f),
+                        saturate(chroma_strength));
+  }
+  perceptual.yz *= chroma_ratio;
+  return renodx::color::bt709::clamp::AP1(renodx::color::bt709::from::ICtCp(perceptual));
 }
 
 float3 ApplyMBLowHueThenHighHueAndPurity(
@@ -307,14 +333,11 @@ float3 ApplySaturationBlowoutHueCorrectionHighlightSaturation(float3 tonemapped,
   float3 color = tonemapped;
   if (config.saturation != 1.f || config.dechroma != 0.f || config.hue_emulation_strength != 0.f || config.chrominance_emulation_strength != 0.f || config.highlight_saturation != 0.f) {
     if (config.hue_emulation_strength != 0.0 || config.chrominance_emulation_strength != 0.0) {
-      color = CorrectHueAndPurityMBGated(
+      color = ApplyColorCorrection(
           color,
           hue_reference_color,
           config.hue_emulation_strength,
-          0.5f,
-          1.f,
-          config.chrominance_emulation_strength,
-          1.f);
+          config.chrominance_emulation_strength);
     }
 
     float mb_scale = max(config.saturation, 0.f);
@@ -325,13 +348,21 @@ float3 ApplySaturationBlowoutHueCorrectionHighlightSaturation(float3 tonemapped,
     }
 
     if (config.highlight_saturation != 0.f) {
-      float percent_max = saturate(y * 100.f / 10000.f);
-      float highlight_saturation_strength = 100.f;
-      float highlight_saturation_change = pow(1.f - percent_max, highlight_saturation_strength * abs(config.highlight_saturation));
-      if (config.highlight_saturation < 0) {
-        highlight_saturation_change = (2.f - highlight_saturation_change);
+      if (shader_injection.tone_map_type >= 2.f) {
+        // Scene-referred V35 input: protect shadows/midtones explicitly.
+        // Start two stops above Endfield's reference gray and reach full
+        // strength at five stops. The legacy exponential has no such floor.
+        float highlight_weight = smoothstep(2.f, 5.f, log2(max(y / 0.26545990f, 1.f)));
+        mb_scale *= max(1.f - config.highlight_saturation * highlight_weight, 0.f);
+      } else {
+        float percent_max = saturate(y * 100.f / 10000.f);
+        float highlight_saturation_strength = 100.f;
+        float highlight_saturation_change = pow(1.f - percent_max, highlight_saturation_strength * abs(config.highlight_saturation));
+        if (config.highlight_saturation < 0) {
+          highlight_saturation_change = (2.f - highlight_saturation_change);
+        }
+        mb_scale *= max(highlight_saturation_change, 0.f);
       }
-      mb_scale *= max(highlight_saturation_change, 0.f);
     }
 
     if (abs(mb_scale - 1.f) > 1e-6f) {
@@ -410,11 +441,62 @@ float3 ApplySaturationBlowoutHueCorrectionHighlightSaturation(float3 tonemapped,
   return color;
 }
 
+// Evaluated by the game builder and by addon-owned LUT regeneration.
+float3 ApplyPsychoVGrading(float3 color) {
+  if (shader_injection.tone_map_exposure <= 0.f) return 0.f;
+  color = renodx::color::bt709::clamp::AP1(color);
+  float peak = shader_injection.peak_white_nits / shader_injection.diffuse_white_nits;
+  float anchor_out = min(0.18f, peak * 0.95f);
+  float y = dot(renodx::tonemap::psychov::PSYCHO35_YF_WEIGHTS,
+                mul(renodx::tonemap::psychov::PSYCHO35_BT709_TO_LMS_MAT, color * shader_injection.tone_map_exposure));
+  float anchor_y = dot(renodx::tonemap::psychov::PSYCHO35_YF_WEIGHTS,
+                       renodx::tonemap::psychov::PSYCHO35_D65_WHITE_LMS * 0.26545990f);
+  if (y <= 0.f) return 0.f;
+  float stops = log2(max(y / anchor_y, 1e-20f));
+  // V35 has no internal flare parameter. Preserve the anchored shadow adapter.
+  if (shader_injection.tone_map_flare > 0.f && y < anchor_y) {
+    float normalized = y / anchor_y;
+    float flare = 0.10f * pow(shader_injection.tone_map_flare, 10.f);
+    float exponent = 1.f + exp2(-normalized / (1.f - normalized)) * flare / (normalized + flare);
+    float flared_y = anchor_y * pow(normalized, exponent);
+    color *= flared_y / y;
+    y = flared_y;
+  }
+  // test35's subtractive Shadows curve can cross zero. Its logarithmic cone
+  // response is undefined there; crushed shadow inputs must resolve to black.
+  if (shader_injection.tone_map_shadows < 1.f && y < anchor_y) {
+    float ratio = y / anchor_y;
+    float blend = y > anchor_y * exp2(-4.f) ? saturate(log2(ratio) / -4.f) : 1.f;
+    blend = blend * blend * blend * (blend * (blend * 6.f - 15.f) + 10.f);
+    float target_y = y * (1.f + anchor_y * anchor_y)
+                     - anchor_y * anchor_y * anchor_y * pow(ratio, shader_injection.tone_map_shadows);
+    if (lerp(y, target_y, blend) <= 0.f) return 0.f;
+  }
+  // These two extra controls modulate V35's internal purity using the exposed
+  // input brightness; the reserved bleaching argument in test35 is unused.
+  float purity = shader_injection.tone_map_saturation;
+  purity *= 1.f + (shader_injection.tone_map_highlight_saturation - 1.f) * (2.f / 3.f) * smoothstep(2.f, 5.f, stops);
+  purity *= 1.f - shader_injection.tone_map_dechroma * smoothstep(0.f, 3.f, stops);
+  return renodx::tonemap::psychov::psychotm_test35(
+      color, peak,
+      shader_injection.tone_map_exposure, shader_injection.tone_map_highlights,
+      shader_injection.tone_map_shadows,
+      // Avoid unstable near-zero response/purity ratios while keeping the full
+      // increase above neutral and a continuous decrease toward 0.5 below it.
+      shader_injection.tone_map_contrast < 1.f ? rcp(2.f - shader_injection.tone_map_contrast) : shader_injection.tone_map_contrast,
+      max(purity, 0.f),
+      1.f, 100.f, 1.f, 1.f, 0,
+      1.35304150f, 0.26545990f.xxx, anchor_out.xxx,
+      1.f, 1, 1.f, 1.f,
+      renodx::tonemap::psychov::PSYCHO35_SOURCE_BOUNDARY_AP1, true);
+}
+
+[[vk::binding(15, 4)]] Texture2D<float4> endfield_owned_lut : register(t15, space4);
+
 struct LUTSampleResult {
   float3 graded;
   float y;
   float3 graded_ap1;
-  float3 ungraded;
 };
 
 LUTSampleResult LUTSAMPLE(
@@ -430,24 +512,17 @@ LUTSampleResult LUTSAMPLE(
         sample_input, sample_input_y, cg_config);
   }
 
-  renodx::lut::Config lut_config = renodx::lut::config::Create(
-      lut_sampler,
-      1.f,
-      0.f,
-      renodx::lut::config::type::ARRI_C1000_NO_CUT,
-      renodx::lut::config::type::LINEAR,
-      lut_size);
-
   LUTSampleResult result;
-  result.ungraded = sample_input;
-  result.graded = renodx::lut::Sample(lut_texture, lut_config, sample_input);
-  if (shader_injection.tone_map_type > 0.f && shader_injection.tone_map_type < 2.f &&
-      (shader_injection.lut_color_strength != 1.f || shader_injection.lut_lightness != 1.f)) {
-    float3 reference_lab = renodx::color::oklab::from::BT709(sample_input);
-    float3 graded_lab = renodx::color::oklab::from::BT709(result.graded);
-    graded_lab.x = lerp(reference_lab.x, graded_lab.x, shader_injection.lut_lightness);
-    graded_lab.yz = lerp(reference_lab.yz, graded_lab.yz, shader_injection.lut_color_strength);
-    result.graded = renodx::color::bt709::clamp::AP1(renodx::color::bt709::from::OkLab(graded_lab));
+  float strength = saturate(shader_injection.color_grade_strength);
+  result.graded = sample_input;
+  if (shader_injection.tone_map_type == 0.f || strength > 0.f) {
+    renodx::lut::Config lut_config = renodx::lut::config::Create(
+        lut_sampler, 1.f, 0.f, renodx::lut::config::type::ARRI_C1000_NO_CUT,
+        renodx::lut::config::type::LINEAR, lut_size);
+    result.graded = renodx::lut::Sample(endfield_owned_lut, lut_config, sample_input);
+    if (shader_injection.tone_map_type != 0.f && strength < 1.f) {
+      result.graded = lerp(sample_input, result.graded, strength);
+    }
   }
   result.y = renodx::color::y::from::BT709(result.graded);
   result.graded_ap1 = renodx::color::ap1::from::BT709(result.graded);
@@ -455,64 +530,54 @@ LUTSampleResult LUTSAMPLE(
 }
 
 float3 SDRGRADE(LUTSampleResult lut_sample) {
-  return lut_sample.graded;
-}
-
-float3 ApplyPsychoVGrading(float3 graded) {
-  float peak = shader_injection.peak_white_nits / shader_injection.diffuse_white_nits;
-  float anchor_out = min(0.18f, peak * 0.95f);
-  // Use PsychoV's anchored LMS grading instead of the Vanilla Extended grade.
-  float3 output = renodx::tonemap::psychov::custom_psychotm_test31(
-      renodx::color::bt709::clamp::AP1(graded), peak,
-      shader_injection.tone_map_exposure,
-      shader_injection.tone_map_highlights,
-      shader_injection.tone_map_shadows,
-      1.35304150f * shader_injection.tone_map_contrast,
-      0.10f * pow(shader_injection.tone_map_flare, 10.f),
-      1.f, 1.f,
-      shader_injection.tone_map_saturation,
-      shader_injection.tone_map_highlight_saturation,
-      shader_injection.tone_map_dechroma,
-      0.26545990f.xxx, anchor_out.xxx,
-      0.f, 1.f,
-      renodx::tonemap::psychov::CUSTOM_PSYCHO31_TARGET_GAMUT_BT2020,
-      1.f,
-      1.f, 0.5f, 0.f,
-      renodx::tonemap::psychov::PSYCHO30_SOURCE_BOUNDARY_AP1, 1.f);
-  if (shader_injection.tone_map_hue_shift != 0.f || shader_injection.tone_map_blowout != 0.f) {
-    float3 reference = renodx::color::bt709::from::AP1(renodx::tonemap::ReinhardPiecewise(
-        renodx::color::ap1::from::BT709(output), 2.f, 0.18f));
-    output = CorrectHueAndPurityMBGated(
-        output, reference, shader_injection.tone_map_hue_shift, 0.5f, 1.f,
-        shader_injection.tone_map_blowout, 1.f);
-    output = renodx::color::bt709::clamp::AP1(output);
-  }
-  return output;
+  // Vanilla retains its original LUT/curve; optional correction is a post grade.
+  return ApplyColorCorrection(
+      lut_sample.graded,
+      renodx::color::bt709::from::AP1(renodx::tonemap::ReinhardPiecewise(lut_sample.graded_ap1, 2.f, 0.18f)),
+      shader_injection.tone_map_hue_shift, shader_injection.tone_map_blowout);
 }
 
 float3 HDRGRADE(LUTSampleResult lut_sample) {
-  if (shader_injection.tone_map_type >= 2.f) {
-    // Keep the tone mapper and user grading active even when game grading is off.
-    bool bypass_lut = shader_injection.lut_lightness == 0.f && shader_injection.lut_color_strength == 0.f;
-    float3 output = ApplyPsychoVGrading(bypass_lut ? lut_sample.ungraded : lut_sample.graded);
-    if (bypass_lut || (shader_injection.lut_lightness == 1.f && shader_injection.lut_color_strength == 1.f)) {
-      return output;
-    }
-    float3 reference = ApplyPsychoVGrading(lut_sample.ungraded);
-    float3 reference_lab = renodx::color::oklab::from::BT709(reference);
-    float3 graded_lab = renodx::color::oklab::from::BT709(output);
-    graded_lab.x = lerp(reference_lab.x, graded_lab.x, shader_injection.lut_lightness);
-    graded_lab.yz = lerp(reference_lab.yz, graded_lab.yz, shader_injection.lut_color_strength);
-    output = renodx::color::bt709::from::OkLab(graded_lab);
-    return renodx::color::bt709::clamp::AP1(output);
-  }
   float3 hue_chrominance_reference_color =
       renodx::color::bt709::from::AP1(renodx::tonemap::ReinhardPiecewise(lut_sample.graded_ap1, 2.f, 0.18f));
-  float3 output = ApplySaturationBlowoutHueCorrectionHighlightSaturation(
-      lut_sample.graded, hue_chrominance_reference_color, lut_sample.y, CreateColorGradeConfig());
+  float3 output;
+  if (shader_injection.tone_map_type >= 2.f) {
+    // The sampled LUT already contains V35 and the native post-curve transform.
+    output = lut_sample.graded;
+    if (shader_injection.tone_map_hue_shift != 0.f || shader_injection.tone_map_blowout != 0.f) {
+      output = ApplyColorCorrection(output, hue_chrominance_reference_color,
+                                    shader_injection.tone_map_hue_shift, shader_injection.tone_map_blowout);
+      output = renodx::color::bt709::clamp::AP1(output);
+    }
+  } else {
+    output = ApplySaturationBlowoutHueCorrectionHighlightSaturation(
+        lut_sample.graded, hue_chrominance_reference_color, lut_sample.y, CreateColorGradeConfig());
+  }
   output = renodx::color::bt2020::from::BT709(output);
-  output = renodx::tonemap::neutwo::MaxChannel(
-      output, shader_injection.peak_white_nits / shader_injection.diffuse_white_nits, 65.f);
+  float peak = shader_injection.peak_white_nits / shader_injection.diffuse_white_nits;
+  if (shader_injection.tone_map_type < 2.f) {
+    // Vanilla Extended still needs its display mapping. PsychoV already maps
+    // to peak inside the LUT; applying this shoulder again lowers its ceiling.
+    output = renodx::tonemap::neutwo::MaxChannel(
+        output, peak, max(65.f, peak));
+  } else {
+    // Bound excursions from live grading without compressing in-range output.
+    output = max(output, 0.f);
+    output *= min(1.f, peak / max(max(max(output.r, output.g), output.b), 1e-6f));
+  }
   output = renodx::color::bt709::from::BT2020(output);
   return output;
+}
+
+static float ACESLikeScalar(float value) {
+  static const float a = 278.5085;
+  static const float b = 10.7772;
+  static const float c = 293.6045;
+  static const float d = 88.7122;
+  static const float e = 80.6889;
+  const float divergence_point = 0.267010625;
+
+  float tonemapped = (value * (a * value + b)) / (value * (c * value + d) + e);
+  float linear_extension = 0.9174704430474515 * value - 0.06355161968502177;
+  return (value < divergence_point) ? tonemapped : linear_extension;
 }

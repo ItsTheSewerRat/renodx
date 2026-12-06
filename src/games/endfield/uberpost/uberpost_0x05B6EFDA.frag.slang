@@ -261,8 +261,11 @@ void frag_main() {
     /* Vanilla 0x05B6EFDA:
     float3 _382 = (((float3(((_282 * (((_177 + _180) + _189) + _186)) + _183) * _285, ((_282 * (((_178 + _181) + _190) + _187)) + _184) * _285, ((_282 * (((_179 + _182) + _191) + _188)) + _185) * _285) * _6_m20.x) * lerp(1.0f.xxx, _311.xyz, lerp(_15_m3.x, clamp((_15_m3.x * 3.0f) - 2.0f, 0.0f, 1.0f), step(0.0f, min(min(_311.x, _311.y), _311.z) - 0.20000000298023223876953125f)).xxx)) * lerp(_15_m4.xyz, 1.0f.xxx, pow(clamp(1.0f - dot(_371, _371), 0.0f, 1.0f), _15_m2.y).xxx)) * _15_m7.w;
     */
-    float renodx_vignette = lerp(1.0f, pow(clamp(1.0f - dot(_371, _371), 0.0f, 1.0f), _15_m2.y), VIGNETTE_STRENGTH);
-    float3 _382 = (((float3(((_282 * (((_177 + _180) + _189) + _186)) + _183) * _285, ((_282 * (((_178 + _181) + _190) + _187)) + _184) * _285, ((_282 * (((_179 + _182) + _191) + _188)) + _185) * _285) * _6_m20.x) * lerp(1.0f.xxx, _311.xyz, lerp(_15_m3.x, clamp((_15_m3.x * 3.0f) - 2.0f, 0.0f, 1.0f), step(0.0f, min(min(_311.x, _311.y), _311.z) - 0.20000000298023223876953125f)).xxx)) * lerp(_15_m4.xyz, 1.0f.xxx, 1.0f.xxx)) * _15_m7.w;
+    // Cinematic blinks retain the native colored mask before the LUT.
+    bool renodx_blink = _15_m1.w != 0.f;
+    float renodx_vignette_mask = pow(clamp(1.0f - dot(_371, _371), 0.0f, 1.0f), _15_m2.y);
+    float renodx_vignette = renodx_blink ? 1.f : lerp(1.f, renodx_vignette_mask, VIGNETTE_STRENGTH);
+    float3 _382 = (((float3(((_282 * (((_177 + _180) + _189) + _186)) + _183) * _285, ((_282 * (((_178 + _181) + _190) + _187)) + _184) * _285, ((_282 * (((_179 + _182) + _191) + _188)) + _185) * _285) * _6_m20.x) * lerp(1.0f.xxx, _311.xyz, lerp(_15_m3.x, clamp((_15_m3.x * 3.0f) - 2.0f, 0.0f, 1.0f), step(0.0f, min(min(_311.x, _311.y), _311.z) - 0.20000000298023223876953125f)).xxx)) * (renodx_blink ? lerp(_15_m4.xyz, 1.0f.xxx, renodx_vignette_mask.xxx) : 1.0f.xxx)) * _15_m7.w;
     // RenoDX code end
 
     // RenoDX code start: grade the native linear scene before the LUT/output transfer.

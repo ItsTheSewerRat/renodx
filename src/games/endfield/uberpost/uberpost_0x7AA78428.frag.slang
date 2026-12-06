@@ -234,8 +234,11 @@ void frag_main() {
     /* Vanilla 0x7AA78428:
     float3 _278 = (((lerp(_156, (_156 - ((_156 * (max((_16_m10.w * _183) * _183, _179 - _16_m10.x) / max(_179, 9.9999997473787516355514526367188e-05f))) * _16_m9.z)) + (float3(_166.x ? _169.x : _161.x, _166.y ? _169.y : _161.y, _166.z ? _169.z : _161.z) * _16_m11.xyz), _16_m9.x.xxx) * lerp(1.0f.xxx, _206.xyz, lerp(_16_m3.x, clamp((_16_m3.x * 3.0f) - 2.0f, 0.0f, 1.0f), step(0.0f, min(min(_206.x, _206.y), _206.z) - 0.20000000298023223876953125f)).xxx)) * lerp(_16_m4.xyz, 1.0f.xxx, pow(clamp(1.0f - dot(_266, _266), 0.0f, 1.0f), _16_m2.y).xxx)) * _16_m7.w) * 5.555555820465087890625f;
     */
-    float renodx_vignette = lerp(1.0f, pow(clamp(1.0f - dot(_266, _266), 0.0f, 1.0f), _16_m2.y), VIGNETTE_STRENGTH);
-    float3 _278 = (((lerp(_156, (_156 - ((_156 * (max((_16_m10.w * _183) * _183, _179 - _16_m10.x) / max(_179, 9.9999997473787516355514526367188e-05f))) * _16_m9.z)) + (float3(_166.x ? _169.x : _161.x, _166.y ? _169.y : _161.y, _166.z ? _169.z : _161.z) * _16_m11.xyz), _16_m9.x.xxx) * lerp(1.0f.xxx, _206.xyz, lerp(_16_m3.x, clamp((_16_m3.x * 3.0f) - 2.0f, 0.0f, 1.0f), step(0.0f, min(min(_206.x, _206.y), _206.z) - 0.20000000298023223876953125f)).xxx)) * lerp(_16_m4.xyz, 1.0f.xxx, 1.0f.xxx)) * _16_m7.w) * 5.555555820465087890625f;
+    // Cinematic blinks retain the native colored mask before the LUT.
+    bool renodx_blink = _16_m1.w != 0.f;
+    float renodx_vignette_mask = pow(clamp(1.0f - dot(_266, _266), 0.0f, 1.0f), _16_m2.y);
+    float renodx_vignette = renodx_blink ? 1.f : lerp(1.f, renodx_vignette_mask, VIGNETTE_STRENGTH);
+    float3 _278 = (((lerp(_156, (_156 - ((_156 * (max((_16_m10.w * _183) * _183, _179 - _16_m10.x) / max(_179, 9.9999997473787516355514526367188e-05f))) * _16_m9.z)) + (float3(_166.x ? _169.x : _161.x, _166.y ? _169.y : _161.y, _166.z ? _169.z : _161.z) * _16_m11.xyz), _16_m9.x.xxx) * lerp(1.0f.xxx, _206.xyz, lerp(_16_m3.x, clamp((_16_m3.x * 3.0f) - 2.0f, 0.0f, 1.0f), step(0.0f, min(min(_206.x, _206.y), _206.z) - 0.20000000298023223876953125f)).xxx)) * (renodx_blink ? lerp(_16_m4.xyz, 1.0f.xxx, renodx_vignette_mask.xxx) : 1.0f.xxx)) * _16_m7.w) * 5.555555820465087890625f;
     // RenoDX code end
 
     // RenoDX code start: grade the native linear scene before the LUT/output transfer.
