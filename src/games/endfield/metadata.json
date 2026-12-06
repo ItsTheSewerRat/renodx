@@ -7,7 +7,7 @@
     "Spiwar",
     "Forge"
   ],
-  "status": "stable",
+  "status": "experimental",
   "urls": [
     {
       "url": "https://github.com/clshortfuse/renodx/discussions/490",
