@@ -166,7 +166,7 @@ void main(
   o0.w = cb1[7].x * -r0.w + r0.w;
   o0.xyz = r0.xyz;
   // RenoDX: preserve premultiplied UI blending while applying shared HUD visibility.
-  o0 *= EndfieldHudOpacity(EndfieldHudPosition(v0.xy));
+  o0 *= EndfieldHudOpacity(EndfieldHudPosition(v0.xy)) * EndfieldDialogueNameOpacity(EndfieldHudPosition(v0.xy));
   if (UI_VISIBILITY < 0.5f) o0 = 0.f;
   return;
 }

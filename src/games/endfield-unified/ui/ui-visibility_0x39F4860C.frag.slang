@@ -255,7 +255,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     // RenoDX code end
     SPIRV_Cross_Output stage_output;
     // RenoDX: include button labels in the same draw-scoped HUD controls.
-    _9 *= EndfieldHudOpacity(EndfieldHudPosition(stage_input.position.xy));
+    _9 *= EndfieldHudOpacity(EndfieldHudPosition(stage_input.position.xy)) * EndfieldDialogueNameOpacity(EndfieldHudPosition(stage_input.position.xy));
     stage_output._9 = _9;
     return stage_output;
 }

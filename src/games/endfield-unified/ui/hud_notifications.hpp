@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include <include/reshade.hpp>
+#include "../performance.hpp"
 #include <d3d11.h>
 #include <wrl/client.h>
 
@@ -32,6 +33,7 @@ static void OnDestroyNotificationCommandList(reshade::api::command_list* cmd_lis
 }
 
 static void RestoreDx11Notifications(reshade::api::command_list* cmd_list) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::HUD_NOTIFICATIONS);
   auto* binding = cmd_list->get_private_data<NotificationBinding>();
   if (binding == nullptr || !binding->active) return;
   auto* context = reinterpret_cast<ID3D11DeviceContext*>(cmd_list->get_native());
@@ -56,7 +58,8 @@ static void OnInitNotificationSwapchain(reshade::api::swapchain* swapchain, bool
   if (data == nullptr || data->view.handle != 0u) return;
   // Vulkan initial-data uploads require an immediate command list. Device
   // initialization runs before its queues exist; swapchain creation does not.
-  std::array<uint32_t, ENDFIELD_HUD_BUTTON_COUNT> initial = {};
+  // One additional GPU observation slot guards the dialogue speaker-name mask.
+  std::array<uint32_t, ENDFIELD_HUD_BUTTON_COUNT + 1> initial = {};
   reshade::api::subresource_data upload = {.data = initial.data()};
   if (!device->create_resource(
           reshade::api::resource_desc(sizeof(initial), reshade::api::memory_heap::gpu_only,

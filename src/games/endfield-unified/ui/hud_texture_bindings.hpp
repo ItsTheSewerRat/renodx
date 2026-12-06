@@ -9,12 +9,14 @@
 #include <include/reshade.hpp>
 #include "../../../utils/data.hpp"
 #include "../../../utils/state.hpp"
+#include "../performance.hpp"
 
 namespace endfield::hud {
 
 static constexpr uint8_t MINIMAP_TEXTURE = 1u;
 static constexpr uint8_t HUD_SPRITE_TEXTURE = 2u;
 static constexpr uint8_t HDR_COPY_TEXTURE = 4u;
+static constexpr uint8_t LUT_TEXTURE = 8u;
 
 struct __declspec(uuid("a0264fe9-f62d-45eb-9e86-72dde28e5c10")) TextureBindings {
   std::shared_mutex mutex;
@@ -24,6 +26,11 @@ struct __declspec(uuid("a0264fe9-f62d-45eb-9e86-72dde28e5c10")) TextureBindings 
 
 static uint8_t ClassifyHudTexture(const reshade::api::resource_desc& desc) {
   if (desc.type != reshade::api::resource_type::texture_2d) return 0u;
+  // Track the game's LUT even before a resource upgrade, or when it is only
+  // sampled. The owned-LUT path needs the same descriptor-set lookup as HUDs.
+  if (desc.texture.height >= 16u && desc.texture.height <= 64u
+      && (desc.texture.height & (desc.texture.height - 1u)) == 0u
+      && desc.texture.width == desc.texture.height * desc.texture.height) return LUT_TEXTURE;
   if ((desc.texture.width == 600u || desc.texture.width == 900u)
       && (desc.texture.height == 600u || desc.texture.height == 900u)
       && desc.texture.format == reshade::api::format::r8g8b8a8_unorm_srgb) return MINIMAP_TEXTURE;
@@ -38,6 +45,7 @@ static uint8_t ClassifyHudTexture(const reshade::api::resource_desc& desc) {
 }
 
 static reshade::api::resource_view GetBoundTexture(reshade::api::command_list* cmd_list, uint32_t binding) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::HUD_TEXTURES);
   if (cmd_list->get_device()->get_api() == reshade::api::device_api::d3d11) {
     return renodx::utils::state::GetBoundResourceView(
         cmd_list, reshade::api::shader_stage::pixel,
@@ -75,6 +83,7 @@ static void OnDestroyHudTextureDevice(reshade::api::device* device) {
 static void OnInitHudTextureView(reshade::api::device* device, reshade::api::resource resource,
                                 reshade::api::resource_usage usage, const reshade::api::resource_view_desc&,
                                 reshade::api::resource_view view) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::HUD_TEXTURES);
   auto* data = device->get_private_data<TextureBindings>();
   // Vulkan image views report undefined usage; the resource shape is the filter.
   if (data == nullptr || (usage != reshade::api::resource_usage::undefined
@@ -86,6 +95,7 @@ static void OnInitHudTextureView(reshade::api::device* device, reshade::api::res
 }
 
 static void OnDestroyHudTextureView(reshade::api::device* device, reshade::api::resource_view view) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::HUD_TEXTURES);
   auto* data = device->get_private_data<TextureBindings>();
   if (data == nullptr) return;
   const std::unique_lock lock(data->mutex);
@@ -101,6 +111,7 @@ static void OnDestroyHudTextureView(reshade::api::device* device, reshade::api::
 
 static bool OnUpdateHudTextureTables(reshade::api::device* device, uint32_t count,
                                     const reshade::api::descriptor_table_update* updates) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::HUD_TEXTURES);
   auto* data = device->get_private_data<TextureBindings>();
   if (data == nullptr) return false;
   for (uint32_t i = 0; i < count; ++i) {
@@ -129,6 +140,7 @@ static bool OnUpdateHudTextureTables(reshade::api::device* device, uint32_t coun
 
 static bool OnCopyHudTextureTables(reshade::api::device* device, uint32_t count,
                                   const reshade::api::descriptor_table_copy* copies) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::HUD_TEXTURES);
   auto* data = device->get_private_data<TextureBindings>();
   if (data == nullptr) return false;
   for (uint32_t i = 0; i < count; ++i) {
