@@ -14,6 +14,7 @@
 #include <sl_dlss_g.h>
 
 #include "./native_hooks.hpp"
+#include "./performance.hpp"
 #include "../../utils/swapchain.hpp"
 
 namespace endfield::frame_rate {
@@ -41,6 +42,7 @@ static void* (*get_method)(void*, const char*, int) = nullptr;
 // Zero preserves native options; otherwise this is the active API's native format.
 static std::atomic_uint32_t hdr_color_buffer_format = 0u;
 static std::atomic_bool fg_enabled = false;
+static std::atomic_uint64_t fg_generation = 0u;
 static std::atomic_bool fg_paused = true;
 static std::atomic_uint32_t resume_delay = 120;
 static PFun_slDLSSGSetOptions* set_options = nullptr;
@@ -84,6 +86,7 @@ static bool WriteInt(void* method, int value) {
 }
 
 static void UpdateUnlock(bool enabled) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::FPS_UNLOCK);
   if ((!enabled && !applied) || methods[3] == nullptr) return;
   const auto now = std::chrono::steady_clock::now();
   if (enabled && applied && now < next_unlock_check) return;
@@ -128,7 +131,10 @@ static void UpdateUnlock(bool enabled) {
 
 static void ObserveOptions(sl::Result result, const sl::DLSSGOptions& options) {
   if (result != sl::Result::eOk) return;
-  fg_enabled.store(options.mode != sl::DLSSGMode::eOff && options.numFramesToGenerate != 0u);
+  const bool active = options.mode != sl::DLSSGMode::eOff && options.numFramesToGenerate != 0u;
+  if (fg_enabled.exchange(active) != active) {
+    fg_generation.fetch_add(1u);
+  }
 }
 
 static sl::Result HookSetOptions(const sl::ViewportHandle& viewport, const sl::DLSSGOptions& options) {
@@ -181,6 +187,7 @@ static void StopDetection() {
 }
 
 static void OnPresent(reshade::api::swapchain* swapchain, bool hdr_frame_generation) {
+  endfield::performance::Scope performance_scope(endfield::performance::Metric::FPS_CONTROL);
   const std::unique_lock lock(mutex);
   const bool detect_fg = fg_limit > 0.f && fg_limit != limit;
   if (!hooks.empty() && (!detect_fg || detection_uses_hdr != hdr_frame_generation)) StopDetection();
