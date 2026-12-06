@@ -1,3 +1,4 @@
+#include "../sky_sun.hlsli"
 #include "../common.hlsl"
 
 static float3 _205;
@@ -295,7 +296,7 @@ void frag_main() {
   /* Vanilla 0xB51FAF84:
   float _258 = pow(clamp(dot(-_32_m53.xyz, _253), 0.0f, 1.0f), _32_m52.x);
   */
-  float _258 = pow(clamp(dot(-_32_m53.xyz, _253), 0.0f, 1.0f), _32_m52.x * (SUN_INTENSITY > 0.5f ? 5.f : 1.f));
+  float _258 = pow(clamp(dot(-_32_m53.xyz, _253), 0.0f, 1.0f), _32_m52.x);
   // RenoDX code end
   float _270 = (0.010016442276537418365478515625f * (1.0f + (_258 * _258))) / max(pow(1.98010003566741943359375f - (_258 * 1.980000019073486328125f), pow(_32_m51.w, 0.64999997615814208984375f) * 8.0f), 9.9999997473787516355514526367188e-05f);
   float _286 = _223.x;
@@ -320,19 +321,7 @@ void frag_main() {
       float3 _366 = (_245.xyz + clamp(((_32_m51.xyz * lerp(smoothstep(0.5f, 1.0f, _270) * _270, _270, _32_m52.y)) * _32_m52.w) * _32_m53.w, 0.0f.xxx, 3.0f.xxx)).xyz;
   */
   float3 renodx_sun = max(((_32_m51.xyz * lerp(smoothstep(0.5f, 1.0f, _270) * _270, _270, _32_m52.y)) * _32_m52.w) * _32_m53.w, 0.f.xxx);
-  if (SUN_INTENSITY > 0.5f) {
-    float sun_dot = saturate(dot(-_32_m53.xyz, _253));
-    float sun_height = saturate(_32_m53.y + 0.1f);
-    float3 horizon_tint = lerp(float3(1.f, 0.6f, 0.3f), float3(1.f, 0.95f, 0.9f), sun_height);
-    float3 chromatic_color = lerp(float3(1.f, 0.85f, 0.6f), 1.f.xxx, pow(sun_dot, 3.f));
-    renodx_sun *= pow(sun_dot, 0.4f) * chromatic_color * horizon_tint * 5.f;
-    float3 corona = pow(sun_dot, 64.f) * lerp(float3(1.f, 0.5f, 0.2f), float3(1.f, 0.7f, 0.3f), sun_height) * 2.f
-                    + pow(sun_dot, 8.f) * lerp(float3(1.f, 0.3f, 0.1f), float3(1.f, 0.5f, 0.2f), sun_height) * 0.5f;
-    renodx_sun += corona * _32_m51.xyz * _32_m51.w * _32_m53.w;
-    renodx_sun = lerp(renodx_sun, dot(renodx_sun, float3(0.2126f, 0.7152f, 0.0722f)).xxx, 0.5f) * 10.f;
-  } else {
-    renodx_sun = min(renodx_sun, 3.f.xxx);
-  }
+  renodx_sun = ApplyHDRSun(renodx_sun);
   float3 _366 = (_245.xyz + renodx_sun).xyz;
   // RenoDX code end
   float3 _823;
