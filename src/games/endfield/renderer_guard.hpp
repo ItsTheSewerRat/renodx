@@ -84,8 +84,7 @@ inline void Configure(renodx::mods::shader::CustomShaders* shaders) {
   }
 }
 
-// Filter module-owned callbacks too: both binaries use the same private-data
-// UUIDs, so the inactive module must not initialize or destroy the other's data.
+// Filter device callbacks before accessing Vulkan private data.
 template <auto Callback> struct FilterEvent;
 template <typename Result, typename First, typename... Args,
           Result (*Callback)(First, Args...)>
