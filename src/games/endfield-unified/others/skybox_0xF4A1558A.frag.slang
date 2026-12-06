@@ -1,3 +1,4 @@
+#include "../sky_sun.hlsli"
 #include "../common.hlsl"
 
 static uint _184;
@@ -292,7 +293,7 @@ void frag_main() {
   /* Vanilla 0xF4A1558A:
   float _236 = pow(clamp(dot(-_30_m53.xyz, _231), 0.0f, 1.0f), _30_m52.x);
   */
-  float _236 = pow(clamp(dot(-_30_m53.xyz, _231), 0.0f, 1.0f), _30_m52.x * (SUN_INTENSITY > 0.5f ? 5.f : 1.f));
+  float _236 = pow(clamp(dot(-_30_m53.xyz, _231), 0.0f, 1.0f), _30_m52.x);
   // RenoDX code end
   float _248 = (0.010016442276537418365478515625f * (1.0f + (_236 * _236))) / max(pow(1.98010003566741943359375f - (_236 * 1.980000019073486328125f), pow(_30_m51.w, 0.64999997615814208984375f) * 8.0f), 9.9999997473787516355514526367188e-05f);
   float2 _273 = frac(((_12_m10.x * 20.0f) * _30_m50.z).xx + float2(0.0f, 0.5f)) - 0.5f.xx;
@@ -344,19 +345,7 @@ void frag_main() {
       float3 _432 = (_223.xyz + clamp(((_30_m51.xyz * lerp(smoothstep(0.5f, 1.0f, _248) * _248, _248, _30_m52.y)) * _30_m52.w) * _30_m53.w, 0.0f.xxx, 3.0f.xxx)).xyz;
   */
   float3 renodx_sun = max(((_30_m51.xyz * lerp(smoothstep(0.5f, 1.0f, _248) * _248, _248, _30_m52.y)) * _30_m52.w) * _30_m53.w, 0.f.xxx);
-  if (SUN_INTENSITY > 0.5f) {
-    float sun_dot = saturate(dot(-_30_m53.xyz, _231));
-    float sun_height = saturate(_30_m53.y + 0.1f);
-    float3 horizon_tint = lerp(float3(1.f, 0.6f, 0.3f), float3(1.f, 0.95f, 0.9f), sun_height);
-    float3 chromatic_color = lerp(float3(1.f, 0.85f, 0.6f), 1.f.xxx, pow(sun_dot, 3.f));
-    renodx_sun *= pow(sun_dot, 0.4f) * chromatic_color * horizon_tint * 5.f;
-    float3 corona = pow(sun_dot, 64.f) * lerp(float3(1.f, 0.5f, 0.2f), float3(1.f, 0.7f, 0.3f), sun_height) * 2.f
-                    + pow(sun_dot, 8.f) * lerp(float3(1.f, 0.3f, 0.1f), float3(1.f, 0.5f, 0.2f), sun_height) * 0.5f;
-    renodx_sun += corona * _30_m51.xyz * _30_m51.w * _30_m53.w;
-    renodx_sun = lerp(renodx_sun, dot(renodx_sun, float3(0.2126f, 0.7152f, 0.0722f)).xxx, 0.5f) * 10.f;
-  } else {
-    renodx_sun = min(renodx_sun, 3.f.xxx);
-  }
+  renodx_sun = ApplyHDRSun(renodx_sun);
   float3 _432 = (_223.xyz + renodx_sun).xyz;
   // RenoDX code end
   float3 _574;

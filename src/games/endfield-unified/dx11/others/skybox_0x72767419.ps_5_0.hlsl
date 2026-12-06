@@ -1,3 +1,4 @@
+#include "../../sky_sun.hlsli"
 #include "../../shared.h"
 
 // ---- Created with 3Dmigoto v1.3.16 on Sun Oct 18 20:16:12 2026
@@ -79,7 +80,6 @@ void main(
   r2.yzw = t1.SampleLevel(s0_s, r2.yz, 0).xyz;
   r3.x = saturate(r1.z * 10 + 1);
   // RenoDX code start: match the Vulkan HDR sun profile.
-  float renodx_sun_dot = saturate(dot(-cb2[44].xyz, -r1.yzw));
   /* Vanilla 0x72767419:
 r3.y = saturate(dot(-cb2[44].xyz, -r1.yzw));
   r3.y = log2(r3.y);
@@ -87,7 +87,7 @@ r3.y = saturate(dot(-cb2[44].xyz, -r1.yzw));
   */
   r3.y = saturate(dot(-cb2[44].xyz, -r1.yzw));
   r3.y = log2(r3.y);
-  r3.y = cb2[43].x * (SUN_INTENSITY > 0.5f ? 5.f : 1.f) * r3.y;
+  r3.y = cb2[43].x * r3.y;
   // RenoDX code end
   r3.y = exp2(r3.y);
   r3.z = r3.y * r3.y + 1;
@@ -115,18 +115,7 @@ r3.y = saturate(dot(-cb2[44].xyz, -r1.yzw));
   r3.yzw = max(float3(0,0,0), r3.yzw);
   // RenoDX code start: preserve sun energy above the vanilla clamp.
   /* Vanilla 0x72767419: r3.yzw = min(float3(3,3,3), r3.yzw); */
-  if (SUN_INTENSITY > 0.5f) {
-    float sun_height = saturate(cb2[44].y + 0.1f);
-    float3 horizon_tint = lerp(float3(1.f, 0.6f, 0.3f), float3(1.f, 0.95f, 0.9f), sun_height);
-    float3 chromatic_color = lerp(float3(1.f, 0.85f, 0.6f), 1.f.xxx, pow(renodx_sun_dot, 3.f));
-    r3.yzw *= pow(renodx_sun_dot, 0.4f) * chromatic_color * horizon_tint * 5.f;
-    float3 corona = pow(renodx_sun_dot, 64.f) * lerp(float3(1.f, 0.5f, 0.2f), float3(1.f, 0.7f, 0.3f), sun_height) * 2.f
-                 + pow(renodx_sun_dot, 8.f) * lerp(float3(1.f, 0.3f, 0.1f), float3(1.f, 0.5f, 0.2f), sun_height) * 0.5f;
-    r3.yzw += corona * cb2[42].xyz * cb2[42].w * cb2[44].w;
-    r3.yzw = lerp(r3.yzw, dot(r3.yzw, float3(0.2126f, 0.7152f, 0.0722f)).xxx, 0.5f) * 10.f;
-  } else {
-    r3.yzw = min(r3.yzw, 3.f.xxx);
-  }
+  r3.yzw = ApplyHDRSun(r3.yzw);
   // RenoDX code end
   r2.yzw = r2.yzw * r3.xxx + r3.yzw;
   r3.xy = cmp(float2(0.75,0.75) < cb2[0].xy);
