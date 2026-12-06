@@ -209,17 +209,24 @@ struct SPIRV_Cross_Input {
 
 void comp_main() {
   do {
+#ifdef ENDFIELD_SSR_FULL_RES
+    uint w, h; _22.GetDimensions(w,h);
+    float4 ssr_size = float4(w,h,1.0f/w,1.0f/h);
+    uint2 _131 = gl_WorkGroupID.xy * 8u + gl_LocalInvocationID.xy;
+#else
+#define ssr_size _14_m0
     uint _125 = _20.Load(gl_WorkGroupID.x * 4 + 0);
     uint2 _131 = (uint2((_125 >> 16u) & 65535u, _125 & 65535u) * uint2(8u, 8u)) + gl_LocalInvocationID.xy;
-    if ((_131.x >= uint(_14_m0.x)) || (_131.y >= uint(_14_m0.y))) {
+#endif
+    if ((_131.x >= uint(ssr_size.x)) || (_131.y >= uint(ssr_size.y))) {
       break;
     }
     float4 _152 = _25[_131].xxxx;
     float _153 = _152.x;
-    float _165 = (_18.SampleLevel(_10, (float2(_131) + 0.5f.xx) * _14_m0.zw, 0.0f).x > 0.5f) ? _14_m3.x : max(ceil(_14_m3.x * 0.125f), 4.0f);
+    float _165 = (_18.SampleLevel(_10, (float2(_131) + 0.5f.xx) * ssr_size.zw, 0.0f).x > 0.5f) ? _14_m3.x : max(ceil(_14_m3.x * 0.125f), 4.0f);
     // RenoDX code start: preserve the existing ssr controls.
     if (shader_injection.improved_ssr >= 0.5f) {
-      bool renodx_full_trace = _18.SampleLevel(_10, (float2(_131) + 0.5f.xx) * _14_m0.zw, 0.0f).x > 0.5f;
+      bool renodx_full_trace = _18.SampleLevel(_10, (float2(_131) + 0.5f.xx) * ssr_size.zw, 0.0f).x > 0.5f;
       _165 = max(_165, renodx_full_trace ? 256.0f : 32.0f);
     }
     // RenoDX code end
@@ -229,7 +236,7 @@ void comp_main() {
     float2 _666;
     do {
       float2 _170 = float2(_166) + 0.5f.xx;
-      float2 _171 = _170 * _14_m0.zw;
+      float2 _171 = _170 * ssr_size.zw;
       if (_153 <= 0.001000000047497451305389404296875f) {
         _664 = 0.0f.xx;
         _665 = _153;
@@ -274,7 +281,7 @@ void comp_main() {
       float _290 = _279.z;
       float _293 = max(abs(_290) / _165, 9.9999997473787516355514526367188e-05f);
       float3 _304 = float3(_279.xy * 0.5f.xx, _290) * (1.0f / _165);
-      float2 _308 = abs(_304.xy * _14_m0.xy);
+      float2 _308 = abs(_304.xy * ssr_size.xy);
       float _311 = max(_308.x, _308.y);
       float3 _317 = float3((_262 * 0.5f.xx) + 0.5f.xx, _179) + (_304 * ((_311 < 1.0f) ? (1.0f / (_311 + 0.001000000047497451305389404296875f)) : frac(52.98291778564453125f * frac(dot(_170 + (float2(2.0829999446868896484375f, 4.867000102996826171875f) * float(int(_14_m1.x))), float2(0.067110560834407806396484375f, 0.005837149918079376220703125f))))));
       float _325 = _317.z - _16.SampleLevel(_10, _317.xy, 0.0f).x;

@@ -94,6 +94,15 @@ void BM_ProcessSample(
 [numthreads(8, 8, 1)]
 void main(uint3 vThreadID : SV_DispatchThreadID)
 {
+#ifdef ENDFIELD_GTAO_FULL_RES
+  uint gtao_width, gtao_height;
+  _13.GetDimensions(gtao_width, gtao_height);
+  float4 gtao_size = float4(gtao_width, gtao_height, 1.0f / gtao_width, 1.0f / gtao_height);
+  if (any(vThreadID.xy >= uint2(gtao_width, gtao_height))) return;
+#else
+#define gtao_size _10_m4
+#endif
+
     bool useImproved = IMPROVED_GTAO >= 0.5f;
     float aoRadius = useImproved ? AO_RADIUS : _10_m0.x;
     float aoRadiusScale = useImproved ? AO_RADIUS_SCALE : _10_m0.y;
@@ -135,8 +144,8 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
         + float2(0.7548776865f, 0.5698403120f)
             * float(hilbertIndex + 288u * (uint(_10_m1.z) % 64u)));
     float2 pixel = float2(vThreadID.xy);
-    float2 centerUV = (pixel + 0.5f.xx) * _10_m4.zw;
-    float2 cornerUV = pixel * _10_m4.zw;
+    float2 centerUV = (pixel + 0.5f.xx) * gtao_size.zw;
+    float2 cornerUV = pixel * gtao_size.zw;
 
     float4 depthGather = _11.GatherRed(_7, cornerUV);
     float4 depthDiagonal = _11.GatherRed(_7, cornerUV, int2(1, 1));
@@ -166,10 +175,10 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
     float rightDepth = depthDiagonal.z;
     float upDepth = depthGather.z;
     float downDepth = depthDiagonal.x;
-    float2 leftXY = mul(_5_m3, float4((centerUV + float2(-1.0f, 0.0f) * _10_m4.zw) * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * leftDepth;
-    float2 rightXY = mul(_5_m3, float4((centerUV + float2(1.0f, 0.0f) * _10_m4.zw) * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * rightDepth;
-    float2 upXY = mul(_5_m3, float4((centerUV + float2(0.0f, -1.0f) * _10_m4.zw) * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * upDepth;
-    float2 downXY = mul(_5_m3, float4((centerUV + float2(0.0f, 1.0f) * _10_m4.zw) * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * downDepth;
+    float2 leftXY = mul(_5_m3, float4((centerUV + float2(-1.0f, 0.0f) * gtao_size.zw) * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * leftDepth;
+    float2 rightXY = mul(_5_m3, float4((centerUV + float2(1.0f, 0.0f) * gtao_size.zw) * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * rightDepth;
+    float2 upXY = mul(_5_m3, float4((centerUV + float2(0.0f, -1.0f) * gtao_size.zw) * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * upDepth;
+    float2 downXY = mul(_5_m3, float4((centerUV + float2(0.0f, 1.0f) * gtao_size.zw) * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * downDepth;
 
     float4 edgeWeights = saturate(float4(
         edgeStrength.x * edgeStrength.z,
@@ -190,7 +199,7 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
     float2 positionXY = centerProjected * linearDepth;
     float3 position = float3(positionXY.x, -positionXY.y, linearDepth);
     float3 viewDirection = normalize(-position);
-    float2 adjacentXY = mul(_5_m3, float4((centerUV + _10_m4.zw) * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * linearDepth;
+    float2 adjacentXY = mul(_5_m3, float4((centerUV + gtao_size.zw) * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * linearDepth;
     float projectedPixelSize = adjacentXY.x - position.x;
 
     float radiusPixels = min((aoRadius * aoRadiusScale) / projectedPixelSize, 48.0f);
@@ -230,7 +239,7 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
                 aoDistributionPower);
             float2 sampleOffset = sampleRadius * (stepDistribution + thicknessPixels);
             float sampleMip = clamp(log2(length(sampleOffset)) - aoMipBias, 0.0f, aoMaxMip);
-            float2 roundedOffset = round(sampleOffset) * _10_m4.zw;
+            float2 roundedOffset = round(sampleOffset) * gtao_size.zw;
             float2 positiveUV = centerUV + roundedOffset;
             float positiveDepth = _11.SampleLevel(_7, positiveUV, sampleMip).x;
             float2 positiveXY = mul(_5_m3, float4(positiveUV * 2.0f - 1.0f.xx, 1.0f, 1.0f)).xy * positiveDepth;

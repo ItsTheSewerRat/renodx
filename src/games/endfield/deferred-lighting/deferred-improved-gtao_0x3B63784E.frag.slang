@@ -332,6 +332,7 @@ float2 spvUnpackHalf2x16(uint value) {
   return f16tof32(uint2(value & 0xffff, value >> 16));
 }
 
+
 void frag_main() {
   uint2 _397 = uint2(gl_FragCoord.xy);
   int _400 = int(_397.x);

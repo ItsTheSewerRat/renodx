@@ -24,10 +24,19 @@
 [numthreads(8, 8, 1)]
 void main(uint3 vThreadID : SV_DispatchThreadID)
 {
+#ifdef ENDFIELD_GTAO_FULL_RES
+  uint gtao_width, gtao_height;
+  u0.GetDimensions(gtao_width, gtao_height);
+  float4 gtao_size = float4(gtao_width, gtao_height, 1.0f / gtao_width, 1.0f / gtao_height);
+  if (any(vThreadID.xy >= uint2(gtao_width, gtao_height))) return;
+#else
+#define gtao_size cb0[4]
+#endif
+
   float4 r0,r1,r2,r3,r4;
   r0.xy = (uint2)vThreadID.xy;
   r0.xy = float2(0.5,0.5) + r0.xy;
-  r0.zw = cb0[4].zw * r0.xy;
+  r0.zw = gtao_size.zw * r0.xy;
   r1.xy = t2.SampleLevel(s0_s, r0.zw, 0).xy;
   r1.zw = abs(r1.xy) * float2(2,2) + float2(-1,-1);
   r1.zw = r1.zw * r1.zw;
@@ -38,17 +47,17 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
   r1.xy = (int2)-r2.xy + (int2)r1.xy;
   r1.xy = (int2)r1.xy;
   r1.xy = r1.zw * r1.xy;
-  r1.zw = r0.xy * cb0[4].zw + -r1.xy;
+  r1.zw = r0.xy * gtao_size.zw + -r1.xy;
   // RenoDX code: select stabilized AO history sampling when Improved GTAO is enabled.
   if (IMPROVED_GTAO >= 0.5) {
     // RenoDX code start: bilinearly sample AO history while keeping depth point-sampled.
-    float2 texelPos = r1.zw * cb0[4].xy - 0.5;
+    float2 texelPos = r1.zw * gtao_size.xy - 0.5;
     float2 f = frac(texelPos);
-    float2 base = (floor(texelPos) + 0.5) * cb0[4].zw;
+    float2 base = (floor(texelPos) + 0.5) * gtao_size.zw;
     float ao00 = t3.SampleLevel(s0_s, base, 0).x;
-    float ao10 = t3.SampleLevel(s0_s, base + float2(cb0[4].z, 0), 0).x;
-    float ao01 = t3.SampleLevel(s0_s, base + float2(0, cb0[4].w), 0).x;
-    float ao11 = t3.SampleLevel(s0_s, base + cb0[4].zw, 0).x;
+    float ao10 = t3.SampleLevel(s0_s, base + float2(gtao_size.z, 0), 0).x;
+    float ao01 = t3.SampleLevel(s0_s, base + float2(0, gtao_size.w), 0).x;
+    float ao11 = t3.SampleLevel(s0_s, base + gtao_size.zw, 0).x;
     r2.x = lerp(lerp(ao00, ao10, f.x), lerp(ao01, ao11, f.x), f.y);
     r2.y = t3.SampleLevel(s0_s, r1.zw, 0).y; // depth: point-sampled
     // RenoDX code end
@@ -67,7 +76,7 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
   if (r1.z != 0) {
     r3.z = 0;
   } else {
-    r1.xy = cb0[4].xy * r1.xy;
+    r1.xy = gtao_size.xy * r1.xy;
     r1.x = dot(r1.xy, r1.xy);
     r1.x = sqrt(r1.x);
     r1.x = cb0[2].z * -r1.x;
@@ -81,18 +90,18 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
   }
   r1.x = cmp(0.000000 == cb0[2].y);
   if (r1.x == 0) {
-    r1.xy = r0.xy * cb0[4].zw + -cb0[4].zw;
+    r1.xy = r0.xy * gtao_size.zw + -gtao_size.zw;
     r1.x = t1.SampleLevel(s0_s, r1.xy, 0).x;
-    r4.xyzw = cb0[4].zwzw * float4(0,-1,1,-1) + r0.zwzw;
+    r4.xyzw = gtao_size.zwzw * float4(0,-1,1,-1) + r0.zwzw;
     r1.y = t1.SampleLevel(s0_s, r4.xy, 0).x;
     r1.z = t1.SampleLevel(s0_s, r4.zw, 0).x;
-    r4.xyzw = cb0[4].zwzw * float4(-1,0,1,0) + r0.zwzw;
+    r4.xyzw = gtao_size.zwzw * float4(-1,0,1,0) + r0.zwzw;
     r1.w = t1.SampleLevel(s0_s, r4.xy, 0).x;
     r2.y = t1.SampleLevel(s0_s, r4.zw, 0).x;
-    r4.xyzw = cb0[4].zwzw * float4(-1,1,0,1) + r0.zwzw;
+    r4.xyzw = gtao_size.zwzw * float4(-1,1,0,1) + r0.zwzw;
     r0.z = t1.SampleLevel(s0_s, r4.xy, 0).x;
     r0.w = t1.SampleLevel(s0_s, r4.zw, 0).x;
-    r0.xy = r0.xy * cb0[4].zw + cb0[4].zw;
+    r0.xy = r0.xy * gtao_size.zw + gtao_size.zw;
     r0.x = t1.SampleLevel(s0_s, r0.xy, 0).x;
     r0.y = min(r1.w, r3.x);
     r2.z = min(r2.y, r0.w);
@@ -114,6 +123,14 @@ void main(uint3 vThreadID : SV_DispatchThreadID)
     r0.x = r0.x + -r3.x;
     r3.x = r3.z * r0.x + r3.x;
   }
+#ifdef ENDFIELD_GTAO_FULL_RES
+  uint history_width, history_height;
+  t3.GetDimensions(history_width, history_height);
+  if (history_width != gtao_width || history_height != gtao_height) {
+    r3.x = t1.Load(int3(vThreadID.xy, 0)).x;
+    r3.z = 0.0f;
+  }
+#endif
   // RenoDX code start: bypass game AO when requested by the addon.
   if (shader_injection.disable_game_ao >= 0.5f) {
     r3.x = 1.0f;

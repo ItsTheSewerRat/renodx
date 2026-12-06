@@ -26,10 +26,18 @@ struct SPIRV_Cross_Input
 
 void comp_main()
 {
+#ifdef ENDFIELD_GTAO_FULL_RES
+  uint gtao_width, gtao_height;
+  _12.GetDimensions(gtao_width, gtao_height);
+  float4 gtao_size = float4(gtao_width, gtao_height, 1.0f / gtao_width, 1.0f / gtao_height);
+#else
+#define gtao_size _8_m4
+#endif
+
     uint2 _82 = gl_GlobalInvocationID.xy * uint2(2u, 1u);
     uint _85 = _82.x;
     uint _87 = _82.y;
-    float2 _93 = float2(float(_85), float(_87)) * _8_m4.zw;
+    float2 _93 = float2(float(_85), float(_87)) * gtao_size.zw;
     float4 _97 = _11.GatherRed(_5, _93, int2(0, 0));
     float4 _101 = _11.GatherRed(_5, _93, int2(2, 0));
     float4 _105 = _11.GatherRed(_5, _93, int2(1, 2));
@@ -100,6 +108,9 @@ void comp_main()
         _12[uint2(int2(int(_85 + uint(_163)), int(_87)))] = _66[_163];
         */
         // RenoDX code: Replace the game's visibility-bitmask AO with neutral visibility when game AO is disabled.
+        #ifdef ENDFIELD_GTAO_FULL_RES
+        if (all(uint2(int2(int(_85 + uint(_163)), int(_87))) < uint2(gtao_width, gtao_height)))
+        #endif
         _12[uint2(int2(int(_85 + uint(_163)), int(_87)))] = shader_injection.disable_game_ao >= 0.5f ? 1.0f : _66[_163];
         _163++;
         continue;
