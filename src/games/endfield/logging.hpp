@@ -5,7 +5,7 @@
 #include <string_view>
 
 // Include before all RenoDX headers. Rename only the header-only SDK sink so
-// this binary can filter its own logs without hooking ReShade or other addons.
+// Endfield can filter messages emitted through this translation unit.
 #define message EndfieldUnfilteredMessage
 #include <include/reshade.hpp>
 #undef message
